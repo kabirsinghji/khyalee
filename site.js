@@ -23,7 +23,8 @@
   function mark(n) { return '<sup>' + n + '</sup>'; }
   function aside(n, text) { return '<span class="sn"><b>' + n + '</b>' + inline(text) + '</span>'; }
 
-  /* The text of a piece. A blank line ends a paragraph; "## Name" starts a section that folds; "> " starts a
+  /* The text of a piece. A blank line ends a paragraph; "## Name" starts a section that folds (closed until it is
+     clicked, like the sections of the contents page); "> " starts a
      quotation; [^1] in the text with "[^1]: the note" on a line of its own puts that note in the margin. */
   function body(text) {
     var notes = {}, n = 0, out = '', open = false, first = true;
@@ -35,7 +36,7 @@
       b = b.trim();
       if (!b) return;
       var h = /^##\s+(.+)$/.exec(b);
-      if (h) { out += (open ? '</details>' : '') + '<details open><summary>' + inline(h[1]) + '</summary>'; open = true; return; }
+      if (h) { out += (open ? '</details>' : '') + '<details><summary>' + inline(h[1]) + '</summary>'; open = true; return; }
       if (b.charAt(0) === '>') { out += '<blockquote><p>' + run(b.replace(/^>\s?/gm, '')).replace(/\n/g, '<br>') + '</p></blockquote>'; return; }
       if (first && /^[A-Za-z]/.test(b)) out += '<p class="lead"><span class="drop">' + b.charAt(0) + '</span>' + run(b.slice(1)) + '</p>';
       else out += '<p>' + run(b) + '</p>';
@@ -50,6 +51,7 @@
     if (S.email) bits.push(esc(S.email));
     if (S.substack) bits.push('<a href="' + esc(S.substack) + '" rel="noopener">' + esc(S.title) + ' on Substack</a>');
     if (S.authorUrl) bits.push('<a href="' + esc(S.authorUrl) + '">' + esc(S.author) + '</a>');
+    bits.push('<a href="admin.html">Admin</a>');
     if (S.signoff) bits.push('<span class="pa" lang="pa">' + esc(S.signoff) + '</span>');
     return '<p class="foot">' + bits.join(' · ') + '</p>';
   }
@@ -66,7 +68,7 @@
       var list = shown.filter(function (p) { return p.section === sec.id; })
         .sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : (b.date || '') > (a.date || '') ? 1 : 0; });
       if (!list.length) { html += '<p class="none">' + esc(sec.name) + ' <span class="n">none yet</span></p>'; return; }
-      html += '<details open><summary>' + esc(sec.name) + ' <span class="n">' + list.length + '</span></summary><ul class="list">' + list.map(function (p) {
+      html += '<details><summary>' + esc(sec.name) + ' <span class="n">' + list.length + '</span></summary><ul class="list">' + list.map(function (p) {
         var t = esc(p.title), w = [when(p), !p.body && p.link && host(p.link) ? 'on ' + host(p.link) : ''].filter(Boolean).join(', ');
         if (p.body) t = '<a href="' + href(p.id) + '">' + t + '</a>';
         else if (p.link) t = '<a href="' + esc(p.link) + '" rel="noopener">' + t + '</a>';
