@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Khyal admin</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+/* The admin page. It edits data/khyal.json, the one file the site is drawn from, and saves it to GitHub. */
+body { font-size: 1.05rem; }
+[hidden] { display: none !important; }
+.wrap { max-width: 74rem; margin: 0 auto; padding: 1.2rem clamp(1rem, 3vw, 2.2rem) 4rem; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding-bottom: .9rem; border-bottom: 1px solid var(--ink); font-family: var(--mono); font-size: .78rem; }
+.bar h1 { margin: 0; font-family: var(--read); font-size: 1.5rem; font-weight: 400; font-variant-caps: small-caps; letter-spacing: .05em; }
+.bar .grow { flex: 1; }
+.conn { color: var(--soft); }
+button, .btn { font: inherit; font-family: var(--mono); font-size: .78rem; padding: .4rem .8rem; border: 1px solid var(--ink); border-radius: 3px; background: none; color: var(--ink); cursor: pointer; }
+button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+button:disabled { border-color: var(--rule); color: var(--faint); cursor: default; }
+button.primary:not(:disabled) { background: var(--ink); color: var(--paper); }
+button.quiet { border-color: var(--rule); }
+.tabs { display: flex; gap: .4rem; margin: 1rem 0 0; }
+.tabs button { border-color: var(--rule); }
+.tabs button[aria-selected="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.note { min-height: 1.4rem; margin: .9rem 0 0; font-family: var(--mono); font-size: .78rem; line-height: 1.5; color: var(--soft); }
+.note.err { color: var(--ink); font-weight: 500; }
+.two { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 0 2.6rem; align-items: start; margin-top: 1rem; }
+.group { margin: 1.1rem 0 .2rem; font-size: 1.05rem; font-variant-caps: small-caps; letter-spacing: .05em; color: var(--soft); }
+.group:first-child { margin-top: 0; }
+.pick { display: block; width: 100%; padding: .32rem .5rem; border: 0; border-left: 2px solid transparent; border-radius: 0; background: none; font-family: var(--read); font-size: 1.02rem; line-height: 1.3; text-align: left; }
+.pick:hover:not(:disabled) { background: none; color: var(--ink); border-left-color: var(--faint); }
+.pick[aria-current="true"] { border-left-color: var(--ink); font-weight: 600; }
+.pick small { display: block; font-family: var(--mono); font-size: .68rem; font-weight: 400; color: var(--soft); }
+.empty { margin: 0; padding-left: .6rem; font-family: var(--mono); font-size: .7rem; color: var(--faint); }
+#add { margin-top: 1.2rem; }
+.f { display: block; margin: 0 0 1rem; }
+.f > span { display: block; margin-bottom: .25rem; font-family: var(--mono); font-size: .74rem; color: var(--soft); }
+.f small { display: block; margin-top: .25rem; font-family: var(--mono); font-size: .68rem; line-height: 1.5; color: var(--faint); }
+input[type="text"], input[type="url"], input[type="date"], input[type="password"], select, textarea { width: 100%; padding: .45rem .6rem; border: 1px solid var(--rule); border-radius: 3px; background: var(--paper); color: var(--ink); font-family: var(--read); font-size: 1.05rem; line-height: 1.4; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ink); }
+textarea { resize: vertical; }
+textarea.long { min-height: 22rem; }
+.row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1rem; }
+.check { display: flex; align-items: center; gap: .5rem; margin: 0 0 1rem; font-family: var(--mono); font-size: .76rem; }
+.addr { margin: -.4rem 0 1rem; font-family: var(--mono); font-size: .7rem; color: var(--faint); overflow-wrap: anywhere; }
+.help { margin: .3rem 0 0; padding: .6rem .8rem; border: 1px solid var(--rule); font-family: var(--mono); font-size: .7rem; line-height: 1.7; color: var(--soft); }
+.help code { color: var(--ink); }
+.sec { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: .4rem; margin-bottom: .4rem; }
+.narrow { max-width: 44rem; margin-top: 1rem; }
+.narrow h2 { margin: 1.8rem 0 .8rem; font-size: 1.2rem; font-weight: 400; font-variant-caps: small-caps; letter-spacing: .05em; }
+.narrow p, .narrow li { font-size: 1.02rem; line-height: 1.5; }
+@media (max-width: 800px) { .two { display: block; } .two > form { margin-top: 2rem; } .row { display: block; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <h1>Khyal admin</h1>
+    <span class="conn" id="conn"></span>
+    <span class="grow"></span>
+    <a href="./" target="_blank" rel="noopener">View the site</a>
+    <button type="button" id="preview">Preview changes</button>
+    <button type="button" class="primary" id="save" disabled>Save</button>
+  </header>
+  <nav class="tabs" aria-label="Admin sections">
+    <button type="button" data-tab="pieces" aria-selected="true">Pieces</button>
+    <button type="button" data-tab="site" aria-selected="false">Site</button>
+    <button type="button" data-tab="settings" aria-selected="false">Settings</button>
+  </nav>
+  <p class="note" id="note" role="status"></p>
+
+  <section id="tab-pieces" class="two">
+    <div><div id="list"></div><button type="button" id="add">Add a piece</button></div>
+    <form id="form" autocomplete="off"></form>
+  </section>
+
+  <section id="tab-site" class="narrow" hidden>
+    <form id="siteform" autocomplete="off"></form>
+    <h2>Sections</h2>
+    <div id="secs"></div>
+    <button type="button" id="addsec">Add a section</button>
+  </section>
+
+  <section id="tab-settings" class="narrow" hidden>
+    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later.</p>
+    <p>This page uses the same GitHub access token as the main site&rsquo;s admin page. If one is already saved on this device it is filled in below, but GitHub has to allow it on this repository too:</p>
+    <ol>
+      <li>Open <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub &rarr; Settings &rarr; Fine-grained tokens</a> and open your token, or make a new one.</li>
+      <li>Under <b>Repository access</b>, add <code>khyalee</code>.</li>
+      <li>Under <b>Permissions</b>, give <b>Contents</b> Read and write.</li>
+      <li>Paste the token here and press Connect.</li>
+    </ol>
+    <label class="f"><span>Access token</span><input type="password" id="token" autocomplete="off" spellcheck="false" placeholder="github_pat_…"></label>
+    <div class="row">
+      <label class="f"><span>Repository</span><input type="text" id="repo" spellcheck="false"></label>
+      <label class="f"><span>Branch</span><input type="text" id="branch" spellcheck="false"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="remember"> Remember the token on this device</label>
+    <button type="button" class="primary" id="connect">Connect</button>
+    <button type="button" class="quiet" id="forget">Forget the token</button>
+  </section>
+</div>
+
+<script>
+(function () {
+  var FILE = 'data/khyal.json', DEFAULT_REPO = 'kabirsinghji/khyalee', DEFAULT_BRANCH = 'main';
+  var $ = function (id) { return document.getElementById(id); };
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
+  function sstore(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} return null; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function json(d) { return JSON.stringify(d, null, 2) + '\n'; }
+  function slug(s) { return String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'piece'; }
+
+  var S = { data: null, saved: '', sha: null, sel: null, fresh: [] };   /* fresh: pieces added since the last save */
+  /* the token is the one the main site's admin page keeps, since both pages are on kabirsinghji.github.io */
+  function cfg() { return { token: sstore('adm.token') || store('adm.token') || '', repo: store('khy.repo') || DEFAULT_REPO, branch: store('khy.branch') || DEFAULT_BRANCH }; }
+  function dirty() { return !!S.data && json(S.data) !== S.saved; }
+  function note(kind, text) { $('note').className = 'note' + (kind === 'err' ? ' err' : ''); $('note').textContent = text; }
+
+  /* ---------------------------------------------------------------- GitHub -- */
+  function gh(path, opts) {
+    var c = cfg(); opts = opts || {};
+    var headers = { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (c.token) headers.Authorization = 'Bearer ' + c.token;
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    return fetch('https://api.github.com' + path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: 'no-store' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.message || 'GitHub answered ' + r.status); e.status = r.status; throw e; } return j; }); });
+  }
+  function b64decode(b) { var bin = atob(b.replace(/\s/g, '')), bytes = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new TextDecoder().decode(bytes); }
+  function b64encode(s) { var bytes = new TextEncoder().encode(s), bin = ''; for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+
+  function load() {
+    var c = cfg();
+    var p = c.token
+      ? gh('/repos/' + c.repo + '/contents/' + FILE + '?ref=' + encodeURIComponent(c.branch)).then(function (f) { return { text: b64decode(f.content), sha: f.sha }; })
+      : fetch(FILE, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('the site answered ' + r.status); return r.text(); }).then(function (t) { return { text: t, sha: null }; });
+    return p.then(function (r) {
+      S.data = JSON.parse(r.text); S.saved = json(S.data); S.sha = r.sha; S.fresh = [];
+      S.sel = S.data.pieces[0] ? S.data.pieces[0].id : null;
+      render();
+      note('', c.token ? 'Loaded from GitHub. Changes are kept on this page until you press Save.' : 'Loaded from the site, to look at. Add your access token under Settings before saving.');
+    }).catch(function (e) {
+      note('err', 'Loading failed: ' + e.message + (e.status === 401 ? '. GitHub rejected the token; check it under Settings.' : e.status === 404 ? '. Check under Settings that the token is allowed on this repository.' : ''));
+    });
+  }
+
+  function save() {
+    var c = cfg();
+    if (!c.token || !S.sha) { note('err', 'Add your access token under Settings and press Connect before saving.'); return; }
+    var untitled = S.data.pieces.filter(function (p) { return !String(p.title || '').trim(); });
+    if (untitled.length) { note('err', 'Every piece needs a title before saving.'); return; }
+    var text = json(S.data);
+    $('save').disabled = true; note('', 'Saving…');
+    gh('/repos/' + c.repo + '/contents/' + FILE, { method: 'PUT', body: { message: 'Update Khyal from the admin page', content: b64encode(text), sha: S.sha, branch: c.branch } })
+      .then(function (r) { S.sha = r.content.sha; S.saved = text; S.fresh = []; sync(); note('', 'Saved. The site shows the change in about a minute.'); })
+      .catch(function (e) {
+        sync();
+        note('err', 'Not saved: ' + e.message + (e.status === 409 ? '. The file changed on GitHub since this page loaded; copy your edits, reload the page and add them again.' : e.status === 401 || e.status === 403 || e.status === 404 ? '. Check that the token has Contents: Read and write on this repository.' : ''));
+      });
+  }
+
+  /* ---------------------------------------------------------------- pieces -- */
+  var FIELDS = [
+    ['title', 'Title', 'text'],
+    ['section', 'Section', 'select'],
+    ['date', 'Date', 'date', 'Orders the section, newest first.'],
+    ['when', 'Shown as', 'text', 'Optional. Shown in place of the date, for example “since 2020”.'],
+    ['status', 'Status', 'text', 'Optional, for example “in progress”.'],
+    ['summary', 'One line on what it is', 'short'],
+    ['link', 'Link', 'url', 'Optional. Where it can be read, for example the Substack post. A piece with a link and no text goes straight there.'],
+    ['linkText', 'Link wording', 'text', 'Optional. Left empty, a Substack link reads “Read it on Substack”.'],
+    ['note', 'Margin note on the contents page', 'short'],
+    ['body', 'Text', 'long'],
+    ['hidden', 'Keep it off the site for now', 'check']
+  ];
+  var HELP = '<div class="help">A blank line ends a paragraph. <code>## Name</code> starts a section that folds. <code>&gt; </code> starts a quotation.<br>' +
+    '<code>*italic*</code> &nbsp; <code>**bold**</code> &nbsp; <code>[words](https://address)</code><br>' +
+    'A note in the margin: put <code>[^1]</code> in the text, and <code>[^1]: the note</code> on a line of its own.</div>';
+
+  function current() { return S.data.pieces.filter(function (p) { return p.id === S.sel; })[0] || null; }
+  function label(p) { return p.when || p.date || ''; }
+  function freeId(base, list, self) {
+    var id = base, n = 2;
+    while (list.some(function (x) { return x !== self && x.id === id; })) id = base + '-' + n++;
+    return id;
+  }
+
+  function renderList() {
+    var D = S.data, html = '';
+    D.sections.concat([{ id: null, name: 'In no section' }]).forEach(function (sec) {
+      var list = D.pieces.filter(function (p) { return sec.id ? p.section === sec.id : !D.sections.some(function (s) { return s.id === p.section; }); });
+      if (!sec.id && !list.length) return;
+      html += '<p class="group">' + esc(sec.name) + '</p>' + (list.length ? list.map(function (p) {
+        return '<button type="button" class="pick" data-id="' + esc(p.id) + '" aria-current="' + (p.id === S.sel) + '">' + esc(p.title || 'Untitled') +
+          '<small>' + esc([label(p), p.hidden ? 'off the site' : '', p.body ? 'has text' : p.link ? 'link only' : 'no page'].filter(Boolean).join(' · ')) + '</small></button>';
+      }).join('') : '<p class="empty">none yet</p>');
+    });
+    $('list').innerHTML = html;
+  }
+
+  function field(f, v, sections) {
+    var k = f[0], hint = f[3] ? '<small>' + f[3] + '</small>' : '', a = ' data-k="' + k + '"';
+    if (f[2] === 'check') return '<label class="check"><input type="checkbox"' + a + (v ? ' checked' : '') + '> ' + f[1] + '</label>';
+    var input = f[2] === 'select' ? '<select' + a + '>' + sections.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === v ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>'
+      : f[2] === 'short' ? '<textarea rows="2"' + a + '>' + esc(v) + '</textarea>'
+      : f[2] === 'long' ? '<textarea class="long" spellcheck="true"' + a + '>' + esc(v) + '</textarea>' + HELP
+      : '<input type="' + f[2] + '"' + a + ' value="' + esc(v) + '">';
+    return '<label class="f"><span>' + f[1] + '</span>' + input + hint + '</label>';
+  }
+
+  function renderForm() {
+    var p = current(), by = {};
+    if (!p) { $('form').innerHTML = '<p class="empty">No piece chosen. Add one on the left.</p>'; return; }
+    FIELDS.forEach(function (f) { by[f[0]] = field(f, p[f[0]], S.data.sections); });
+    $('form').innerHTML = by.title + '<p class="addr" id="addr"></p><div class="row">' + by.section + by.date + by.when + '</div>' + by.status + by.summary +
+      by.link + by.linkText + by.note + by.body + by.hidden + '<button type="button" class="quiet" id="del">Delete this piece</button>';
+    addr();
+  }
+  function addr() { var p = current(); if (p && $('addr')) $('addr').textContent = 'Its page: ' + location.origin + location.pathname.replace(/admin\.html$/, '') + '?p=' + p.id; }
+
+  $('form').addEventListener('input', function (ev) {
+    var k = ev.target.getAttribute('data-k'), p = current();
+    if (!k || !p) return;
+    var v = ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value;
+    if (v === '' || v === false) delete p[k]; else p[k] = v;
+    if (k === 'title' && S.fresh.indexOf(p) > -1) { p.id = freeId(slug(v), S.data.pieces, p); S.sel = p.id; addr(); }   /* the address follows the title until the first save */
+    renderList(); sync();
+  });
+  $('form').addEventListener('click', function (ev) {
+    if (ev.target.id !== 'del') return;
+    var p = current();
+    if (!p || !confirm('Delete “' + (p.title || 'Untitled') + '”? This cannot be undone once you save.')) return;
+    S.data.pieces.splice(S.data.pieces.indexOf(p), 1);
+    S.sel = S.data.pieces[0] ? S.data.pieces[0].id : null;
+    render();
+  });
+  $('list').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.pick');
+    if (b) { S.sel = b.getAttribute('data-id'); renderList(); renderForm(); }
+  });
+  $('add').onclick = function () {
+    var cur = current(), today = new Date(), iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+    var p = { id: freeId('untitled', S.data.pieces), section: cur ? cur.section : (S.data.sections[0] || {}).id, title: '', date: iso };
+    S.data.pieces.unshift(p); S.fresh.push(p); S.sel = p.id;
+    render();
+    var t = $('form').querySelector('[data-k="title"]'); if (t) t.focus();
+  };
+
+  /* ------------------------------------------------------------------ site -- */
+  var SITE = [
+    ['title', 'Name of the site', 'text'], ['titlePa', 'Name in Gurmukhi', 'text'], ['tagline', 'One line under the name', 'short'],
+    ['intro', 'Opening paragraph', 'short'], ['author', 'Your name', 'text'], ['authorUrl', 'Your main site', 'url'],
+    ['substack', 'Substack address', 'url'], ['email', 'Email, as it should appear', 'text'], ['signoff', 'Sign-off at the foot of every page', 'text']
+  ];
+  function renderSite() {
+    $('siteform').innerHTML = SITE.map(function (f) { return field(f, S.data.site[f[0]]); }).join('');
+    $('siteform').querySelector('[data-k="intro"]').rows = 5;
+    $('secs').innerHTML = S.data.sections.map(function (s, i) {
+      var used = S.data.pieces.some(function (p) { return p.section === s.id; });
+      return '<div class="sec"><input type="text" data-i="' + i + '" value="' + esc(s.name) + '" aria-label="Section name">' +
+        '<button type="button" class="quiet" data-up="' + i + '"' + (i ? '' : ' disabled') + '>Up</button>' +
+        '<button type="button" class="quiet" data-down="' + i + '"' + (i < S.data.sections.length - 1 ? '' : ' disabled') + '>Down</button>' +
+        '<button type="button" class="quiet" data-rm="' + i + '"' + (used ? ' disabled title="Move or delete its pieces first"' : '') + '>Remove</button></div>';
+    }).join('');
+  }
+  $('siteform').addEventListener('input', function (ev) {
+    var k = ev.target.getAttribute('data-k');
+    if (!k) return;
+    if (ev.target.value === '') delete S.data.site[k]; else S.data.site[k] = ev.target.value;
+    sync();
+  });
+  $('secs').addEventListener('input', function (ev) {
+    var i = ev.target.getAttribute('data-i');
+    if (i !== null) { S.data.sections[+i].name = ev.target.value; renderList(); sync(); }
+  });
+  $('secs').addEventListener('click', function (ev) {
+    var t = ev.target, L = S.data.sections, i;
+    if (t.hasAttribute('data-up')) { i = +t.getAttribute('data-up'); L.splice(i - 1, 0, L.splice(i, 1)[0]); }
+    else if (t.hasAttribute('data-down')) { i = +t.getAttribute('data-down'); L.splice(i + 1, 0, L.splice(i, 1)[0]); }
+    else if (t.hasAttribute('data-rm')) L.splice(+t.getAttribute('data-rm'), 1);
+    else return;
+    render();
+  });
+  $('addsec').onclick = function () {
+    S.data.sections.push({ id: freeId('section', S.data.sections), name: 'New section' });
+    render();
+    var all = $('secs').querySelectorAll('input'); all[all.length - 1].select();
+  };
+
+  /* -------------------------------------------------------------- settings -- */
+  function fillSettings() {
+    var c = cfg();
+    $('token').value = c.token; $('repo').value = c.repo; $('branch').value = c.branch;
+    $('remember').checked = !!store('adm.token') || !c.token;
+  }
+  $('connect').onclick = function () {
+    var t = $('token').value.trim(), repo = $('repo').value.trim() || DEFAULT_REPO, branch = $('branch').value.trim() || DEFAULT_BRANCH;
+    if (dirty() && !confirm('Connecting reloads the file from GitHub and drops the changes on this page. Continue?')) return;
+    store('khy.repo', repo === DEFAULT_REPO ? null : repo); store('khy.branch', branch === DEFAULT_BRANCH ? null : branch);
+    if ($('remember').checked) { store('adm.token', t); sstore('adm.token', null); } else { sstore('adm.token', t); store('adm.token', null); }
+    note('', 'Checking the token…');
+    gh('/repos/' + repo).then(function (r) {
+      if (!r.permissions || !r.permissions.push) throw new Error('the token can read ' + repo + ' but cannot write to it. Give it Contents: Read and write.');
+      return load();
+    }).catch(function (e) { note('err', 'Could not connect: ' + e.message + (e.status === 404 ? '. Add this repository to the token on GitHub.' : '')); }).then(sync);
+  };
+  $('forget').onclick = function () { store('adm.token', null); sstore('adm.token', null); $('token').value = ''; S.sha = null; sync(); note('', 'The token was removed from this device. The main site’s admin page will ask for it again too.'); };
+
+  /* ------------------------------------------------------------------ page -- */
+  function sync() {
+    var c = cfg();
+    $('conn').textContent = c.token && S.sha ? 'Connected to ' + c.repo : 'Not connected';
+    $('save').disabled = !dirty();
+    $('save').textContent = dirty() ? 'Save changes' : 'Saved';
+  }
+  function render() { renderList(); renderForm(); renderSite(); sync(); }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+    b.onclick = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) {
+        x.setAttribute('aria-selected', x === b);
+        $('tab-' + x.getAttribute('data-tab')).hidden = x !== b;
+      });
+    };
+  });
+  $('save').onclick = save;
+  $('preview').onclick = function () {
+    if (!S.data) return;
+    var p = current();
+    store('khyalee.preview', json(S.data));
+    window.open('./?preview' + (p && p.body && !p.hidden && !$('tab-pieces').hidden ? '&p=' + encodeURIComponent(p.id) : ''), 'khyalee-preview');
+  };
+  window.addEventListener('beforeunload', function (ev) { if (dirty()) { ev.preventDefault(); ev.returnValue = ''; } });
+
+  fillSettings(); sync(); load();
+})();
+</script>
+</body>
+</html>

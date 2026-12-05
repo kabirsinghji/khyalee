@@ -1,0 +1,80 @@
+{
+  "site": {
+    "title": "Khyal",
+    "titlePa": "ਖ਼ਿਆਲ",
+    "tagline": "History, philosophy, theology, and musings on the Sikh tradition and condition.",
+    "intro": "Khyal is where the Sikh side of my work is kept: what I read, what I write about it, what I play and what I teach. Each kind of work has a section below. The notes in the margin say where a piece comes from and where it leads.",
+    "author": "Kabir Singh",
+    "authorUrl": "https://kabirsinghji.github.io/",
+    "substack": "https://khyalee.substack.com/",
+    "email": "kabirsinghji [at] gmail [dot] com",
+    "signoff": "ਅਕਾਲ ਸਹਾਇ"
+  },
+  "sections": [
+    { "id": "essays", "name": "Essays" },
+    { "id": "readings", "name": "Readings and translations" },
+    { "id": "reviews", "name": "Book reviews" },
+    { "id": "research", "name": "Research" },
+    { "id": "music", "name": "Kirtan and tabla" },
+    { "id": "teaching", "name": "Teaching and seva" }
+  ],
+  "pieces": [
+    {
+      "id": "sikhmas",
+      "section": "essays",
+      "title": "[Sikh]mas: A sikh alternative",
+      "date": "2025-12-30",
+      "link": "https://khyalee.substack.com/p/sikhmas-a-sikh-alternative"
+    },
+    {
+      "id": "gyan-ratanawali-manglacharan",
+      "section": "readings",
+      "title": "Bhai Mani Singh’s Gyan Ratanawali: Manglacharan",
+      "date": "2025-10-06",
+      "summary": "The introduction of Guru Nanak’s Janamsakhi as written/orated by Bhai Mani Singh.",
+      "link": "https://khyalee.substack.com/p/bhai-mani-singhs-gyan-ratanawali"
+    },
+    {
+      "id": "khalsa-authority",
+      "section": "research",
+      "title": "Dissemination and the making of Khalsa authority in a contested panth",
+      "date": "2026-09-01",
+      "when": "begun September 2026",
+      "status": "in progress",
+      "summary": "How the early Khalsa came to speak for the Sikh panth.",
+      "note": "Emerging Scholars Research Fellow, Early Modern Sikh History, Harvard Sikh Center, September to December 2026. Mentor: Satnam Singh.",
+      "body": "This project asks how the early Khalsa came to dominate the wider Sikh world against rival claimants, including the Bandai Khalsa, Minas, Ram Raiyas and Hindaliyas.[^1]\n\nI argue that the answer lies less in politics than in transmission: the Khalsa’s consolidation of ‘authentic Sikh teachings’ through *katha* preceded and enabled its control of the panth.\n\n## Sources\n\nGurmukhi and Persian primary materials, including works attributed to Bhai Mani Singh, *hukamname*, *rahit-nama* and sampardaic literature, alongside Persian and European accounts of the period.\n\n## Where it stands\n\nA twelve-week fellowship term producing a paper and a presentation: first, a characterization of the intellectual landscape and its conflicts; second, a prosopography linking intellectual influences to the period’s political figures.\n\n[^1]: Emerging Scholars Research Fellow, Early Modern Sikh History, Harvard Sikh Center, September to December 2026. Mentor: Satnam Singh."
+    },
+    {
+      "id": "the-mardana-project",
+      "section": "teaching",
+      "title": "The Mardana Project",
+      "date": "2026-05-01",
+      "when": "since 2026",
+      "note": "Content Manager."
+    },
+    {
+      "id": "stop-the-bleed",
+      "section": "teaching",
+      "title": "Stop the Bleed, in English and Punjabi",
+      "date": "2025-10-01",
+      "when": "since 2025",
+      "note": "Taught at NJIT and, in English and Punjabi together, at New Jersey gurdwaras."
+    },
+    {
+      "id": "youth-camps",
+      "section": "teaching",
+      "title": "Youth camps for the Sikh Sabha of New Jersey",
+      "date": "2021-08-01",
+      "when": "since 2021"
+    },
+    {
+      "id": "virsa",
+      "section": "teaching",
+      "title": "Sikh history at Khalsa School Virsa",
+      "date": "2020-09-01",
+      "when": "since 2020",
+      "note": "Khalsa School belongs to the Sikh Sabha of New Jersey."
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+/* Khyal. One long-form page at a time, black on white: a block of facts at the top, a dropped initial,
+   sections that fold, and notes set in the margin beside the line they belong to.
+   Colour: none. Ink, paper and two greys; dark at night.
+   Type: EB Garamond for reading, small capitals for names of things; IBM Plex Mono for facts and note numbers. */
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url("fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "EB Garamond 12"; font-weight: 400; font-display: swap; size-adjust: 107%; src: url("fonts/eb-garamond-12-regular.woff2") format("woff2"); }
+@font-face { font-family: "EB Garamond 12"; font-style: italic; font-weight: 400; font-display: swap; size-adjust: 107%; src: url("fonts/eb-garamond-12-italic.woff2") format("woff2"); }
+@font-face { font-family: "EB Garamond 12"; font-weight: 500 900; font-display: swap; size-adjust: 107%; src: url("fonts/eb-garamond-semibold.woff2") format("woff2"); }
+@font-face { font-family: "Noto Serif Gurmukhi"; font-weight: 400; font-display: swap; src: url("fonts/noto-serif-gurmukhi-gurmukhi-400-normal.woff2") format("woff2"); }
+
+:root {
+  --paper: #FFFFFF; --ink: #111111; --soft: #55554F; --faint: #8C8C85; --rule: #D9D8D2;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --read: "EB Garamond 12", "Noto Serif Gurmukhi", Georgia, serif;
+  --pa: "Noto Serif Gurmukhi", serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #121211; --ink: #EDEDE8; --soft: #B1B1AA; --faint: #85857E; --rule: #353532; color-scheme: dark; }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--read); font-size: 1.19rem; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-color: var(--ink); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.page { max-width: 66rem; margin: 0 auto; padding: 2rem clamp(1.1rem, 4vw, 2.6rem) 3rem; }
+.crumb { max-width: 40rem; margin: 0 0 1.4rem; font-family: var(--mono); font-size: .74rem; color: var(--soft); }
+.crumb .pa { font-family: var(--pa); font-size: .95rem; color: var(--ink); }
+.preview { margin: 0 0 1.4rem; padding: .5rem .8rem; border: 1px solid var(--ink); font-family: var(--mono); font-size: .74rem; }
+
+/* the head of a page: its name, one line on what it is, and the facts about it */
+.head { max-width: 40rem; padding-bottom: 1rem; border-bottom: 1px solid var(--ink); text-align: center; }
+.head h1 { margin: 0; font-size: 2.5rem; font-weight: 400; font-variant-caps: small-caps; letter-spacing: .06em; line-height: 1.1; text-wrap: balance; }
+.head h1 .pa { margin-left: .5rem; font-family: var(--pa); font-size: 1.5rem; font-variant-caps: normal; letter-spacing: 0; }
+.head.piece h1 { font-size: 2rem; letter-spacing: .03em; }
+.head .desc { margin: .5rem 0 0; font-size: 1.15rem; font-style: italic; line-height: 1.4; text-wrap: balance; }
+.head .facts { margin: .6rem 0 0; font-family: var(--mono); font-size: .72rem; line-height: 1.7; color: var(--soft); }
+
+.text { position: relative; max-width: 40rem; }
+.text p { margin: 1rem 0 0; }
+.text .lead { margin-top: 1.2rem; }
+.drop { float: left; margin: .32rem .2rem 0 0; font-size: 3.5rem; line-height: .8; }
+blockquote { margin: 1rem 0 0; padding-left: 1.1rem; border-left: 1px solid var(--rule); color: var(--soft); }
+blockquote p { margin: 0; }
+
+/* a section that folds */
+details, .none { margin-top: 1.3rem; }
+summary, .none { font-size: 1.2rem; font-variant-caps: small-caps; letter-spacing: .05em; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "▸"; display: inline-block; width: 1.1rem; font-size: .8rem; color: var(--faint); }
+details[open] > summary::before { content: "▾"; }
+.none { padding-left: 1.1rem; color: var(--soft); }
+.n { margin-left: .5rem; font-family: var(--mono); font-size: .7rem; font-variant-caps: normal; letter-spacing: 0; color: var(--faint); }
+details > p, details > blockquote { margin-left: 1.1rem; }
+.list { list-style: none; margin: .3rem 0 0; padding: 0 0 0 1.1rem; }
+.list li { padding: .28rem 0; line-height: 1.4; }
+.d { margin-left: .5rem; font-family: var(--mono); font-size: .72rem; color: var(--soft); white-space: nowrap; }
+
+/* a note sits in the margin, level with the line it is attached to */
+sup { font-family: var(--mono); font-size: .62rem; line-height: 0; margin-left: .15rem; }
+.sn { float: right; clear: right; width: 17rem; margin: .1rem -19.5rem .6rem 0; font-size: .95rem; font-style: normal; line-height: 1.38; color: var(--soft); text-align: left; }
+.sn b { font-family: var(--mono); font-size: .66rem; font-weight: 400; margin-right: .35rem; color: var(--ink); }
+
+.foot .pa { font-family: var(--pa); font-size: .9rem; color: var(--ink); }
+.out { font-family: var(--mono); font-size: .8rem; }
+.foot { max-width: 40rem; margin-top: 2rem; padding-top: .8rem; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: .72rem; line-height: 1.7; color: var(--soft); clear: both; }
+
+@media (max-width: 66em) {
+  .sn { float: none; display: block; width: auto; margin: .3rem 0 .5rem; padding-left: .8rem; border-left: 1px solid var(--rule); }
+  .head { text-align: left; }
+  .head h1 { font-size: 2.1rem; }
+  .head.piece h1 { font-size: 1.7rem; }
+}
+@media print { .crumb, .foot, .preview { display: none; } .sn { color: inherit; } }
