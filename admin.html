@@ -221,7 +221,7 @@ textarea.long { min-height: 22rem; }
     FIELDS.forEach(function (f) { by[f[0]] = field(f, p[f[0]], S.data.sections); });
     $('form').innerHTML = by.title + '<p class="addr" id="addr"></p><div class="row">' + by.section + by.date + by.when + '</div>' + by.status + by.summary +
       by.link + by.linkText + by.note + by.body + by.hidden + '<button type="button" class="quiet" id="del">Delete this piece</button>' +
-      (/substack\.com/.test(p.link || '') ? '<p class="addr" style="margin-top:.6rem">New Substack posts are added by themselves every hour. If this one is deleted it comes back at the next check; to keep it off the site, tick the box above instead.</p>' : '');
+      (/substack\.com/.test(p.link || '') ? '<p class="addr" style="margin-top:.6rem">If this Substack post is deleted here, the automatic check for new posts can add it again; to keep it off the site, tick the box above instead.</p>' : '');
     addr();
   }
   function addr() { var p = current(); if (p && $('addr')) $('addr').textContent = 'Its page: ' + location.origin + location.pathname.replace(/admin\.html$/, '') + '?p=' + p.id; }
