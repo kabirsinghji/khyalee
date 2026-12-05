@@ -107,11 +107,23 @@
     document.title = p.title + ' — ' + S.title;
   }
 
+  /* Notes are numbered by what is showing: 1, 2, 3 down the page, skipping any inside a closed section,
+     and counted again each time a section opens or closes. */
+  function renumber() {
+    var marks = app.querySelectorAll('sup'), notes = app.querySelectorAll('.sn > b'), n = 0;
+    for (var i = 0; i < marks.length; i++) {
+      if (marks[i].closest('details:not([open])')) continue;
+      marks[i].textContent = notes[i].textContent = ++n;
+    }
+  }
+  app.addEventListener('toggle', renumber, true);   /* toggle does not bubble, so it is caught on the way down */
+
   function draw(D) {
     var id = q.get('p'), p = id && D.pieces.filter(function (x) { return x.id === id && !x.hidden; })[0];
     if (id && !p) app.innerHTML = '<div class="text"><p>There is no piece at this address. <a href="./">Go to the contents</a>.</p></div>';
     else if (p) piece(D, p);
     else contents(D);
+    renumber();
   }
 
   var draft = null;
