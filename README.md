@@ -13,6 +13,15 @@ Live at https://kabirsinghji.github.io/khyalee/ and a sister site to https://kab
 
 There is no build step. GitHub Pages serves the files as they are, and a saved change shows in about a minute.
 
+## Substack
+
+Every hour a GitHub Action (`.github/workflows/substack.yml`, running `tools/substack.py`) reads the feed of the
+Substack named in `data/khyal.json` and adds any post the site does not list yet, under Essays, as a piece that links
+to the post. A post already listed is left as it is, so it can be moved to another section, reworded or given its own
+text in the admin page. A deleted one comes back at the next run; hide it instead. To add a post at once, run the
+workflow by hand from the Actions tab. GitHub pauses scheduled workflows after 60 days without any change to the
+repository; it says so by email, and the Actions tab has the button to turn it back on.
+
 ## Writing a piece
 
 In the Text box of the admin page:

@@ -11,12 +11,30 @@
     "signoff": "ਅਕਾਲ ਸਹਾਇ"
   },
   "sections": [
-    { "id": "essays", "name": "Essays" },
-    { "id": "readings", "name": "Readings and translations" },
-    { "id": "reviews", "name": "Book reviews" },
-    { "id": "research", "name": "Research" },
-    { "id": "music", "name": "Kirtan and tabla" },
-    { "id": "teaching", "name": "Teaching and seva" }
+    {
+      "id": "essays",
+      "name": "Essays"
+    },
+    {
+      "id": "readings",
+      "name": "Readings and translations"
+    },
+    {
+      "id": "reviews",
+      "name": "Book reviews"
+    },
+    {
+      "id": "research",
+      "name": "Research"
+    },
+    {
+      "id": "music",
+      "name": "Kirtan and tabla"
+    },
+    {
+      "id": "teaching",
+      "name": "Teaching and seva"
+    }
   ],
   "pieces": [
     {
