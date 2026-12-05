@@ -15,13 +15,12 @@ There is no build step. GitHub Pages serves the files as they are, and a saved c
 
 ## Substack
 
-Every hour a GitHub Action (`.github/workflows/substack.yml`, running `tools/substack.py`) tries to read the feed of
-the Substack named in `data/khyal.json` and add any post the site does not list yet, under Essays, as a piece that
-links to the post. As of 5 December 2026 Substack answers GitHub's servers with 403 Forbidden, so the run adds
-nothing and says so in its log; until that changes, add a new post in the admin page (Add a piece, its title, its link). A post already listed is left as it is, so it can be moved to another section, reworded or given its own
-text in the admin page. A deleted one comes back at the next run; hide it instead. To add a post at once, run the
-workflow by hand from the Actions tab. GitHub pauses scheduled workflows after 60 days without any change to the
-repository; it says so by email, and the Actions tab has the button to turn it back on.
+Substack refuses requests from GitHub's servers, so new posts are fetched from Kabir's own browser instead. The
+admin page has a button, Get Substack posts, to drag to the bookmarks bar. Clicked on the Substack, the bookmark reads
+its feed and opens the admin page with the newest posts; any the site does not list yet (a post is known by its link)
+is added under Essays as a piece that links to it, ready to check and save. A post already listed is left as it is,
+so it can be moved to another section, reworded or given its own text. A deleted one comes back the next time the
+bookmark is used; hide it instead.
 
 ## Writing a piece
 
