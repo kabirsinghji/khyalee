@@ -22,5 +22,7 @@ In the Text box of the admin page:
 - `> ` starts a quotation
 - `*italic*`, `**bold**`, `[words](https://address)`
 - a margin note: `[^1]` in the text, and `[^1]: the note` on a line of its own
+- a picture, recording or other file: press Upload a file; it is saved to `files/` and added as `![caption](files/name)`
+- the first letter of the text is set large by itself
 
 A piece with a link and no text sends the reader straight to the link.

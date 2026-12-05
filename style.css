@@ -44,8 +44,14 @@ a:hover { text-decoration-color: var(--ink); }
 .text p { margin: 1rem 0 0; }
 .text .lead { margin-top: 1.2rem; }
 .drop { float: left; margin: .32rem .2rem 0 0; font-size: 3.5rem; line-height: .8; }
+.lead::after { content: ""; display: block; clear: left; }
 blockquote { margin: 1rem 0 0; padding-left: 1.1rem; border-left: 1px solid var(--rule); color: var(--soft); }
 blockquote p { margin: 0; }
+figure { margin: 1.3rem 0 0; }
+figure img, figure video { display: block; max-width: 100%; height: auto; }
+figure audio { display: block; width: 100%; }
+figcaption { margin-top: .4rem; font-family: var(--mono); font-size: .72rem; line-height: 1.5; color: var(--soft); }
+details > figure { margin-left: 1.1rem; }
 
 /* a section that folds */
 details, .none { margin-top: 1.3rem; }

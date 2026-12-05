@@ -45,8 +45,11 @@ textarea.long { min-height: 22rem; }
 .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1rem; }
 .check { display: flex; align-items: center; gap: .5rem; margin: 0 0 1rem; font-family: var(--mono); font-size: .76rem; }
 .addr { margin: -.4rem 0 1rem; font-family: var(--mono); font-size: .7rem; color: var(--faint); overflow-wrap: anywhere; }
-.help { margin: .3rem 0 0; padding: .6rem .8rem; border: 1px solid var(--rule); font-family: var(--mono); font-size: .7rem; line-height: 1.7; color: var(--soft); }
-.help code { color: var(--ink); }
+.help { margin: -.5rem 0 0; padding: .6rem .8rem; border: 1px solid var(--rule); font-family: var(--mono); font-size: .7rem; line-height: 1.7; color: var(--soft); }
+.help code, .up code { color: var(--ink); }
+.up { display: flex; align-items: center; gap: .8rem; margin: .7rem 0 1.4rem; font-family: var(--mono); font-size: .7rem; line-height: 1.6; color: var(--soft); }
+.up .btn { flex: none; display: inline-block; }
+.up .btn:hover { background: var(--ink); color: var(--paper); }
 .sec { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: .4rem; margin-bottom: .4rem; }
 .narrow { max-width: 44rem; margin-top: 1rem; }
 .narrow h2 { margin: 1.8rem 0 .8rem; font-size: 1.2rem; font-weight: 400; font-variant-caps: small-caps; letter-spacing: .05em; }
@@ -177,7 +180,9 @@ textarea.long { min-height: 22rem; }
   ];
   var HELP = '<div class="help">A blank line ends a paragraph. <code>## Name</code> starts a section that folds. <code>&gt; </code> starts a quotation.<br>' +
     '<code>*italic*</code> &nbsp; <code>**bold**</code> &nbsp; <code>[words](https://address)</code><br>' +
-    'A note in the margin: put <code>[^1]</code> in the text, and <code>[^1]: the note</code> on a line of its own.</div>';
+    'A note in the margin: put <code>[^1]</code> in the text, and <code>[^1]: the note</code> on a line of its own.<br>' +
+    'The first letter of the text is set large by itself, as on the contents page.</div>' +
+    '<div class="up"><label class="btn" for="file">Upload a file</label><input type="file" id="file" hidden> <span>A picture, a recording, a PDF. It is saved to the site straight away and added to the text where the cursor is, as <code>![caption](files/name)</code>.</span></div>';
 
   function current() { return S.data.pieces.filter(function (p) { return p.id === S.sel; })[0] || null; }
   function label(p) { return p.when || p.date || ''; }
@@ -205,9 +210,9 @@ textarea.long { min-height: 22rem; }
     if (f[2] === 'check') return '<label class="check"><input type="checkbox"' + a + (v ? ' checked' : '') + '> ' + f[1] + '</label>';
     var input = f[2] === 'select' ? '<select' + a + '>' + sections.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === v ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>'
       : f[2] === 'short' ? '<textarea rows="2"' + a + '>' + esc(v) + '</textarea>'
-      : f[2] === 'long' ? '<textarea class="long" spellcheck="true"' + a + '>' + esc(v) + '</textarea>' + HELP
+      : f[2] === 'long' ? '<textarea class="long" spellcheck="true"' + a + '>' + esc(v) + '</textarea>'
       : '<input type="' + f[2] + '"' + a + ' value="' + esc(v) + '">';
-    return '<label class="f"><span>' + f[1] + '</span>' + input + hint + '</label>';
+    return '<label class="f"><span>' + f[1] + '</span>' + input + hint + '</label>' + (f[2] === 'long' ? HELP : '');
   }
 
   function renderForm() {
@@ -236,6 +241,31 @@ textarea.long { min-height: 22rem; }
     S.sel = S.data.pieces[0] ? S.data.pieces[0].id : null;
     render();
   });
+  /* A file goes to files/ in the repository at once, under a name not already taken, and is then written into the text. */
+  function b64bytes(bytes) { var bin = ''; for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+  function freePath(c, stem, ext, n) {
+    var path = 'files/' + stem + (n > 1 ? '-' + n : '') + ext;
+    return gh('/repos/' + c.repo + '/contents/' + path + '?ref=' + encodeURIComponent(c.branch)).then(function () { return freePath(c, stem, ext, n + 1); },
+      function (e) { if (e.status === 404) return path; throw e; });
+  }
+  $('form').addEventListener('change', function (ev) {
+    if (ev.target.id !== 'file' || !ev.target.files[0]) return;
+    var file = ev.target.files[0], c = cfg(), p = current();
+    ev.target.value = '';
+    if (!c.token || !S.sha) { note('err', 'Add your access token under Settings and press Connect before uploading a file.'); return; }
+    if (file.size > 25 * 1024 * 1024) { note('err', 'That file is over 25 MB, which is too large to upload from this page.'); return; }
+    var dot = file.name.lastIndexOf('.'), ext = dot > 0 ? file.name.slice(dot).toLowerCase().replace(/[^.a-z0-9]/g, '') : '';
+    note('', 'Uploading ' + file.name + '…');
+    Promise.all([file.arrayBuffer(), freePath(c, slug(dot > 0 ? file.name.slice(0, dot) : file.name), ext, 1)]).then(function (r) {
+      return gh('/repos/' + c.repo + '/contents/' + r[1], { method: 'PUT', body: { message: 'Add ' + r[1], content: b64bytes(new Uint8Array(r[0])), branch: c.branch } }).then(function () { return r[1]; });
+    }).then(function (path) {
+      var shown = /\.(jpe?g|png|webp|gif|svg|avif|mp3|m4a|wav|ogg|oga|flac|aac|mp4|webm|mov)$/.test(path);
+      var add = (shown ? '![](' : '![' + file.name + '](') + path + ')', text = p.body || '', at = S.caret && S.caret.p === p ? S.caret.at : text.length;   /* at the cursor, or at the end if the text was never clicked in */
+      if (current() === p) { p.body = text.slice(0, at).replace(/\s*$/, '') + (at ? '\n\n' : '') + add + '\n\n' + text.slice(at).replace(/^\s*/, ''); renderForm(); renderList(); sync(); }
+      note('', 'Uploaded to ' + path + ' and added to the text. Write a caption between the square brackets. Press Save to keep the text; the file itself shows on the site in about a minute.');
+    }).catch(function (e) { note('err', 'The file was not uploaded: ' + e.message); });
+  });
+  $('form').addEventListener('focusout', function (ev) { if (ev.target.getAttribute('data-k') === 'body') S.caret = { p: current(), at: ev.target.selectionStart }; });
   $('list').addEventListener('click', function (ev) {
     var b = ev.target.closest('.pick');
     if (b) { S.sel = b.getAttribute('data-id'); renderList(); renderForm(); }

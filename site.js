@@ -9,7 +9,7 @@
   /* *italic*, **bold** and [text](address). Only web, mail and same-site addresses become links. */
   function inline(s) {
     return esc(s)
-      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:|\.\/|\?|#)[^)\s]*)\)/g, '<a href="$2">$1</a>')
+      .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:|files\/|\.\/|\?|#)[^)\s]*)\)/g, '<a href="$2">$1</a>')
       .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
       .replace(/\*(.+?)\*/g, '<i>$1</i>');
   }
@@ -20,12 +20,27 @@
   function when(p) { return p.when || day(p.date); }
   function host(url) { return /substack\.com/.test(url) ? 'Substack' : ''; }
   function href(id) { return './?p=' + encodeURIComponent(id) + (previewing ? '&preview' : ''); }
+  /* The first letter of a text, set large. It takes an opening quotation mark with it, and a letter keeps the
+     marks attached to it (a Gurmukhi vowel sign, an accent). A text that starts with markup has none. */
+  function lead(text, rest) {
+    var d = /^[“‘"']?[\p{L}\p{N}]\p{M}*/u.exec(text);
+    return d ? '<p class="lead"><span class="drop">' + esc(d[0]) + '</span>' + rest(text.slice(d[0].length)) + '</p>' : '<p>' + rest(text) + '</p>';
+  }
+  /* A picture, a recording, a film or any other file, from "![caption](address)" on a line of its own. */
+  function figure(url, cap) {
+    var ext = url.split(/[?#]/)[0].split('.').pop().toLowerCase(), u = esc(url), c = cap ? '<figcaption>' + inline(cap) + '</figcaption>' : '';
+    if (/^(jpe?g|png|webp|gif|svg|avif)$/.test(ext)) return '<figure><img src="' + u + '" alt="' + esc(cap) + '" loading="lazy">' + c + '</figure>';
+    if (/^(mp3|m4a|wav|ogg|oga|flac|aac)$/.test(ext)) return '<figure><audio controls preload="none" src="' + u + '"></audio>' + c + '</figure>';
+    if (/^(mp4|webm|mov)$/.test(ext)) return '<figure><video controls preload="metadata" src="' + u + '"></video>' + c + '</figure>';
+    return '<p class="out"><a href="' + u + '">' + (cap ? inline(cap) : esc(url.split('/').pop())) + '</a></p>';
+  }
   function mark(n) { return '<sup>' + n + '</sup>'; }
   function aside(n, text) { return '<span class="sn"><b>' + n + '</b>' + inline(text) + '</span>'; }
 
   /* The text of a piece. A blank line ends a paragraph; "## Name" starts a section that folds (closed until it is
      clicked, like the sections of the contents page); "> " starts a
-     quotation; [^1] in the text with "[^1]: the note" on a line of its own puts that note in the margin. */
+     quotation; [^1] in the text with "[^1]: the note" on a line of its own puts that note in the margin;
+     "![caption](files/name)" on a line of its own shows an uploaded picture, recording or file. */
   function body(text) {
     var notes = {}, n = 0, out = '', open = false, first = true;
     text = text.replace(/^\[\^([^\]]+)\]:[ \t]*(.+)$/gm, function (_, k, v) { notes[k] = v; return ''; });
@@ -38,8 +53,9 @@
       var h = /^##\s+(.+)$/.exec(b);
       if (h) { out += (open ? '</details>' : '') + '<details><summary>' + inline(h[1]) + '</summary>'; open = true; return; }
       if (b.charAt(0) === '>') { out += '<blockquote><p>' + run(b.replace(/^>\s?/gm, '')).replace(/\n/g, '<br>') + '</p></blockquote>'; return; }
-      if (first && /^[A-Za-z]/.test(b)) out += '<p class="lead"><span class="drop">' + b.charAt(0) + '</span>' + run(b.slice(1)) + '</p>';
-      else out += '<p>' + run(b) + '</p>';
+      var f = /^!\[([^\]]*)\]\(((?:https?:\/\/|files\/|\.\/)[^)\s]+)\)$/.exec(b);
+      if (f) { out += figure(f[2], f[1]); return; }
+      out += first ? lead(b, run) : '<p>' + run(b) + '</p>';
       first = false;
     });
     return out + (open ? '</details>' : '');
@@ -63,7 +79,7 @@
       (S.tagline ? '<p class="desc">' + esc(S.tagline) + '</p>' : '') +
       '<p class="facts">' + esc(D.sections.map(function (s) { return s.name.toLowerCase(); }).join(', ')) + '<br>' +
       'by <a href="' + esc(S.authorUrl) + '">' + esc(S.author) + '</a></p></header><div class="text">';
-    if (S.intro) html += '<p class="lead"><span class="drop">' + esc(S.intro.charAt(0)) + '</span>' + inline(S.intro.slice(1)) + '</p>';
+    if (S.intro) html += lead(S.intro, inline);
     D.sections.forEach(function (sec) {
       var list = shown.filter(function (p) { return p.section === sec.id; })
         .sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : (b.date || '') > (a.date || '') ? 1 : 0; });
