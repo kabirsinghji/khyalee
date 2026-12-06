@@ -11,6 +11,11 @@
 /* The admin page. It edits data/khyal.json, the one file the site is drawn from, and saves it to GitHub. */
 body { font-size: 1.05rem; }
 [hidden] { display: none !important; }
+/* Until the password is given the page shows the password box and nothing else. */
+.locked > :not(.gate) { display: none !important; }
+.wrap:not(.locked) > .gate { display: none; }
+.gate { max-width: 22rem; margin: 18vh auto 0; }
+.gate h1 { margin: 0 0 1.2rem; font-family: var(--read); font-size: 1.5rem; font-weight: 400; font-variant-caps: small-caps; letter-spacing: .05em; }
 .wrap { max-width: 74rem; margin: 0 auto; padding: 1.2rem clamp(1rem, 3vw, 2.2rem) 4rem; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding-bottom: .9rem; border-bottom: 1px solid var(--ink); font-family: var(--mono); font-size: .78rem; }
 .bar h1 { margin: 0; font-family: var(--read); font-size: 1.5rem; font-weight: 400; font-variant-caps: small-caps; letter-spacing: .05em; }
@@ -62,7 +67,13 @@ textarea.long { min-height: 22rem; }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap locked">
+  <form class="gate" id="gate">
+    <h1>Khyal admin</h1>
+    <label class="f"><span>Password</span><input type="password" id="gate-pw" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+    <button type="submit" class="primary">Unlock</button>
+    <p class="note err" id="gate-err" role="alert" hidden>That password does not open this page.</p>
+  </form>
   <header class="bar">
     <h1>Khyal admin</h1>
     <span class="conn" id="conn"></span>
@@ -518,7 +529,21 @@ textarea.long { min-height: 22rem; }
   };
   window.addEventListener('beforeunload', function (ev) { if (dirty()) { ev.preventDefault(); ev.returnValue = ''; } });
 
-  fillSettings(); sync(); load();
+  /* ------------------------------------------------------------------ lock --
+     The lock is the SHA-256 (lowercase hex) of the password, the same lock as the CV tab of the main site's
+     admin page, so the same password opens both. To change it:  printf %s 'the-password' | shasum -a 256
+     This only keeps casual visitors out: the page is public. What protects the site is that saving needs the token. */
+  var LOCK = 'e2768b52d33e87d7709986ff90a50a65ec7a186bd8dc0d1d5dc8a07afd3f3ac8';
+  function start() { document.querySelector('.wrap').classList.remove('locked'); fillSettings(); sync(); load(); }
+  $('gate').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode($('gate-pw').value.trim())).then(function (buf) {
+      var h = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      if (h !== LOCK) { $('gate-err').hidden = false; $('gate-pw').select(); return; }
+      sstore('khy.open', '1'); start();          /* open until this tab is closed */
+    });
+  });
+  if (sstore('khy.open')) start(); else $('gate-pw').focus();
 })();
 </script>
 </body>

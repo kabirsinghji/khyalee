@@ -16,6 +16,8 @@ Live at https://kabirsinghji.github.io/khyalee/ and a sister site to https://kab
 - `admin.html` edits that file in the browser and saves it to this repository through the GitHub API.
   It needs a fine-grained access token with Contents: Read and write on this repository. It reuses the
   token the main site's admin page keeps on the same device.
+  It asks for a password first, the same one as the CV tab of the main site's admin page (the `LOCK` line in
+  `admin.html`). That only keeps casual visitors out; the page is public, and what protects the site is the token.
 
 There is no build step. GitHub Pages serves the files as they are, and a saved change shows in about a minute.
 
