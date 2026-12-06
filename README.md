@@ -28,12 +28,13 @@ There is no build step. GitHub Pages serves the files as they are, and a saved c
 
 ## Substack
 
-Substack refuses requests from GitHub's servers and from pages on other sites, so posts are fetched from Kabir's own
-browser while it is on the Substack. The admin page has a button, Get Substack posts, to drag to the bookmarks bar.
-Clicked on the Substack, the bookmark reads its feed and opens the admin page with the newest posts and their text.
-Any post the site does not list yet (a post is known by its link) is added under Essays as a piece with that text,
-ready to check and save. A post already listed gets the text if it has none and is otherwise left as it is, so it can
-be moved to another section or reworded. A deleted one comes back the next time the bookmark is used; hide it instead.
+Substack refuses requests from GitHub's servers and from pages on other sites, so posts are carried over by hand,
+from Kabir's own browser. The admin page has three steps under From Substack: a link that opens the Substack's own
+list of posts (`/api/v1/posts`) as one page of text, select all and copy on that page, and paste into the box.
+Any public post the site does not list yet (a post is known by its link) is added under Essays as a piece with its
+text, ready to check and save. A post already listed gets the text if it has none and is otherwise left as it is, so
+it can be moved to another section or reworded. A deleted one comes back the next time posts are pasted in; hide it
+instead. Posts for paying readers, and posts not out yet, are left on Substack.
 
 A piece with text opens on its own page here, with its link ("Read it on Substack") under the text.
 

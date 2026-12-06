@@ -41,8 +41,8 @@ button.quiet { border-color: var(--rule); }
 .ss { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-family: var(--mono); font-size: .7rem; line-height: 1.6; color: var(--soft); }
 .ss p { margin: 0 0 .6rem; }
 .ss b { font-weight: 500; color: var(--ink); }
-.ss .btn { display: inline-block; text-decoration: none; cursor: grab; }
-.ss button { padding: .15rem .5rem; font-size: .7rem; }
+.ss textarea { font-family: var(--mono); font-size: .7rem; resize: none; }
+.ss .note { min-height: 0; margin: .4rem 0 .6rem; font-size: .7rem; }
 .empty { margin: 0; padding-left: .6rem; font-family: var(--mono); font-size: .7rem; color: var(--faint); }
 .zone { margin-top: 1.1rem; padding-bottom: .1rem; }
 .zone:first-child { margin-top: 0; }
@@ -101,12 +101,14 @@ textarea.long { min-height: 22rem; }
 
   <section id="tab-pieces" class="two">
     <div><div id="list"></div><button type="button" id="add">Add a piece</button>
-      <div class="ss">
+      <div class="ss" id="ss">
         <p><b>From Substack</b></p>
-        <p>Drag this button to your bookmarks bar, once on each computer:</p>
-        <p><a class="btn" id="grab" href="#">Get Substack posts</a></p>
-        <p>If the bookmarks bar is not showing, press Ctrl+Shift+B (on a Mac, Cmd+Shift+B) and drag again. If dragging still does nothing: <button type="button" class="quiet" id="grabcopy">Copy the bookmark</button> then make a new bookmark by hand and paste this in as its address.</p>
-        <p>After you post, click the bookmark. It opens your Substack; click it again there and it opens this page with any post this site does not list yet, and its text. Then press Save.</p>
+        <p>1. <a id="ssopen" href="#" target="_blank" rel="noopener">Open your Substack posts</a>. They open in a new tab, as one page of text.</p>
+        <p>2. On that page, select everything and copy it: Ctrl+A, then Ctrl+C (on a Mac, Cmd+A, then Cmd+C).</p>
+        <p>3. Come back here and paste it into this box:</p>
+        <textarea id="ssin" rows="2" placeholder="Paste here" aria-label="Paste the copied page of posts here" spellcheck="false" autocomplete="off"></textarea>
+        <p class="note" id="ssnote" role="status"></p>
+        <p>A post this site does not list yet is added with its text, and a listed post with no text gets its text. Then press Save.</p>
       </div>
     </div>
     <form id="form" autocomplete="off"></form>
@@ -177,7 +179,6 @@ textarea.long { min-height: 22rem; }
       S.sel = S.data.pieces[0] ? S.data.pieces[0].id : null;
       render();
       note('', c.token ? 'Loaded from GitHub. Changes are kept on this page until you press Save.' : 'Loaded from the site, to look at. Add your access token under Settings before saving.');
-      fromSubstack();
     }).catch(function (e) {
       note('err', 'Loading failed: ' + e.message + (e.status === 401 ? '. GitHub rejected the token; check it under Settings.' : e.status === 404 ? '. Check under Settings that the token is allowed on this repository.' : ''));
     });
@@ -288,7 +289,7 @@ textarea.long { min-height: 22rem; }
     FIELDS.forEach(function (f) { by[f[0]] = field(f, p[f[0]], S.data.sections); });
     $('form').innerHTML = by.title + '<p class="addr" id="addr"></p><div class="row">' + by.section + by.date + by.when + '</div>' + by.status + by.summary +
       by.link + by.linkText + by.note + by.tags + '<div id="chips">' + chips(p) + '</div>' + by.body + by.hidden + '<button type="button" class="quiet" id="del">Delete this piece</button>' +
-      (/substack\.com/.test(p.link || '') ? '<p class="addr" style="margin-top:.6rem">If this Substack post is deleted here, the Get Substack posts bookmark adds it again; to keep it off the site, tick the box above instead.</p>' : '');
+      (/substack\.com/.test(p.link || '') ? '<p class="addr" style="margin-top:.6rem">If this Substack post is deleted here, it is added again the next time the Substack posts are pasted in; to keep it off the site, tick the box above instead.</p>' : '');
     addr();
   }
   /* Every tag in use, as buttons: pressing one puts it on this piece or takes it off, so a tag is typed once and picked after that. */
@@ -412,41 +413,7 @@ textarea.long { min-height: 22rem; }
   };
 
   /* -------------------------------------------------------------- Substack -- */
-  /* The bookmark. It runs on Substack's own page, so it stays plain ES5 with block comments only: it is turned into
-     a javascript: link. On the Substack it reads the feed, which holds the newest posts whole, opens this page in a
-     new tab and hands it their titles, links, dates, subtitles and text. If the browser will not open a tab, it comes
-     here in the same one with everything but the text after the #. Anywhere else it goes to the Substack first. */
-  function grab(admin, base) {
-    if (location.origin !== base) { alert('Opening your Substack. Once it has loaded, click the bookmark again.'); location.href = base + '/archive'; return; }
-    var tab = window.open(admin + '#substack'), out = null, asked = false;
-    function hand() { if (tab && asked && out) { tab.postMessage({ khyalPosts: out }, admin.replace(/^(https?:\/\/[^\/]+).*$/, '$1')); } }
-    window.addEventListener('message', function (e) { if (tab && e.source === tab && e.data === 'khyal-ready') { asked = true; hand(); } });
-    fetch('/feed', { credentials: 'omit' }).then(function (r) { if (!r.ok) { throw new Error('the feed answered ' + r.status); } return r.text(); }).then(function (t) {
-      var items = new DOMParser().parseFromString(t, 'text/xml').getElementsByTagName('item'), got = [], bare = [];
-      for (var i = 0; i < items.length; i++) {
-        var g = function (n) { var e = items[i].getElementsByTagName(n)[0]; return e ? e.textContent.replace(/^\s+|\s+$/g, '') : ''; };
-        if (g('link') && g('title')) {
-          got.push({ t: g('title'), l: g('link'), d: g('pubDate'), s: g('description'), h: g('content:encoded') });
-          bare.push({ t: g('title'), l: g('link'), d: g('pubDate'), s: g('description') });
-        }
-      }
-      if (!tab) { location.href = admin + '#substack=' + encodeURIComponent(JSON.stringify(bare)); return; }
-      out = got; hand();
-    }).catch(function (e) { alert('Your Substack posts could not be read: ' + e.message); });
-  }
   function linkKey(u) { return String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase(); }   /* the same post always compares equal */
-  function bookmark() {
-    var base = String(S.data.site.substack || '').replace(/\/+$/, '');
-    $('grab').parentNode.parentNode.hidden = !base;
-    $('grab').href = 'javascript:(' + grab.toString().replace(/\s*\n\s*/g, ' ') + ')(' + JSON.stringify(location.origin + location.pathname) + ',' + JSON.stringify(base) + ')';
-  }
-  $('grabcopy').onclick = function () {
-    navigator.clipboard.writeText($('grab').href).then(function () {
-      note('', 'Copied. Now make a new bookmark by hand (right-click the bookmarks bar and add a page), name it Get Substack posts, and paste into its address box.');
-    }, function () { note('err', 'The browser would not copy it. Drag the button to the bookmarks bar instead.'); });
-  };
-  $('grab').onclick = function (ev) { ev.preventDefault(); note('', 'Drag the Get Substack posts button to the bookmarks bar instead of clicking it here.'); };
-
   /* A post's text as Substack sends it (HTML), turned into the plain marks the Text box uses, so it can be read
      and changed here like any other piece. Headings become sections that fold, quotations and pull-quotes keep
      their mark, pictures stay where they are kept on Substack and are shown from there, a video or an attached file
@@ -512,49 +479,50 @@ textarea.long { min-height: 22rem; }
     return out.join('\n\n');
   }
 
-  /* What the bookmark brought. A post is known by its link. One not listed yet is added as a piece with its text;
-     one already listed gets the text if it has none, and is otherwise left as it is. */
+  /* Substack lets no other site read its posts, so they are carried over by hand: the link opens Substack's own list of
+     them as one page of text, and that text, pasted into the box, is read here. */
+  function substack() {
+    var base = String(S.data.site.substack || '').replace(/\/+$/, '');
+    $('ss').hidden = !base;
+    $('ssopen').href = base + '/api/v1/posts?limit=50';
+  }
+  $('ssin').addEventListener('input', function () {
+    var text = this.value.trim(), page = null;
+    this.value = '';
+    if (!text) return;
+    try { page = JSON.parse(text.slice(text.search(/[\[{]/), Math.max(text.lastIndexOf('}'), text.lastIndexOf(']')) + 1)); } catch (e) {}   /* from the first bracket to the last, whatever the browser put round it */
+    var said = takePosts(page && (Array.isArray(page) ? page : page.posts));
+    note(said[0], said[1]);   /* said at the top of the page, and again beside the box, where the eye is */
+    $('ssnote').className = 'note' + (said[0] === 'err' ? ' err' : ''); $('ssnote').textContent = said[1];
+  });
+  /* Takes Substack's list of posts and answers [kind, what to say]. A post is known by its link. */
   function takePosts(posts) {
-    var have = {}, added = [], filled = 0;
-    if (!Array.isArray(posts)) { note('err', 'What the bookmark brought back from Substack could not be read.'); return; }
+    var have = {}, added = [], filled = 0, kept = 0;
+    if (!Array.isArray(posts) || !posts.some(function (x) { return x && x.canonical_url; })) return ['err', 'That is not the page of posts. Open the link in step 1, select everything on that page, copy it, and paste it here again.'];
     S.data.pieces.forEach(function (p) { if (p.link) have[linkKey(p.link)] = p; });
     var section = S.data.sections.some(function (s) { return s.id === 'essays'; }) ? 'essays' : (S.data.sections[0] || {}).id;
     posts.forEach(function (x) {
-      if (!x || !x.t || !/^https:\/\/\S+$/.test(x.l || '')) return;
-      var text = x.h ? fromHtml(x.h) : '', old = have[linkKey(x.l)];
+      if (!x || !x.title || !/^https:\/\/\S+$/.test(x.canonical_url || '')) return;
+      if (x.is_published === false || (x.audience && x.audience !== 'everyone')) { kept++; return; }   /* not out yet, or for paying readers: it stays on Substack */
+      var text = x.body_html ? fromHtml(x.body_html) : '', old = have[linkKey(x.canonical_url)];
       if (old) { if (text && !old.body) { old.body = text; filled++; } return; }
-      var p = { id: '', section: section, title: String(x.t) }, d = new Date(x.d), sub = String(x.s || '').replace(/<[^>]+>/g, '').trim();
+      var p = { id: '', section: section, title: String(x.title) }, d = new Date(x.post_date), sub = String(x.subtitle || '').replace(/<[^>]+>/g, '').trim();
       if (!isNaN(d)) p.date = d.toISOString().slice(0, 10);
       if (sub) p.summary = sub;
-      p.link = x.l;
+      p.link = x.canonical_url;
       if (text) p.body = text;
-      p.id = freeId(slug(linkKey(x.l).split('/').pop()), S.data.pieces.concat(added), p);
-      have[linkKey(x.l)] = p; added.push(p);
+      p.id = freeId(slug(linkKey(x.canonical_url).split('/').pop()), S.data.pieces.concat(added), p);
+      have[linkKey(x.canonical_url)] = p; added.push(p);
     });
-    if (!added.length && !filled) { note('', 'Nothing new on Substack: every post in its feed is already listed here.'); return; }
+    var left = kept ? ' ' + (kept === 1 ? 'One post that is not public was' : kept + ' posts that are not public were') + ' left out.' : '';
+    if (!added.length && !filled) return ['', 'Nothing new: every post on that page is already listed here.' + left];
     S.data.pieces = added.concat(S.data.pieces); S.fresh = S.fresh.concat(added);
     if (added.length) S.sel = added[0].id;
     render();
     var said = [];
     if (added.length) said.push((added.length === 1 ? 'One new post' : added.length + ' new posts') + ' from Substack added under ' + ((S.data.sections.filter(function (s) { return s.id === section; })[0] || {}).name || 'the first section'));
     if (filled) said.push((added.length ? 'the' : 'The') + ' text of ' + (filled === 1 ? 'one post' : filled + ' posts') + ' already listed brought in');
-    note('', said.join(', and ') + '. Check ' + (added.length + filled === 1 ? 'it' : 'them') + ', then press Save to put ' + (added.length + filled === 1 ? 'it' : 'them') + ' on the site.');
-  }
-  /* Arriving from the bookmark: in a tab it opened, ask it for the posts and wait; in the same tab, read them after the #. */
-  function fromSubstack() {
-    var m = /[#&]substack=([^&]*)/.exec(location.hash), posts;
-    if (location.hash === '#substack' && window.opener) {
-      var base = String(S.data.site.substack || '').replace(/^(https?:\/\/[^\/]+).*$/, '$1');
-      history.replaceState(null, '', location.pathname + location.search);
-      window.addEventListener('message', function (e) { if (e.origin === base && e.data && e.data.khyalPosts) takePosts(e.data.khyalPosts); });
-      try { window.opener.postMessage('khyal-ready', '*'); } catch (e) {}
-      note('', 'Waiting for your Substack posts…');
-      return;
-    }
-    if (!m) return;
-    history.replaceState(null, '', location.pathname + location.search);
-    try { posts = JSON.parse(decodeURIComponent(m[1])); } catch (e) { posts = null; }
-    takePosts(posts);
+    return ['', said.join(', and ') + '. Check ' + (added.length + filled === 1 ? 'it' : 'them') + ', then press Save to put ' + (added.length + filled === 1 ? 'it' : 'them') + ' on the site.' + left];
   }
 
   /* -------------------------------------------------------------- settings -- */
@@ -583,7 +551,7 @@ textarea.long { min-height: 22rem; }
     $('save').disabled = !dirty();
     $('save').textContent = dirty() ? 'Save changes' : 'Saved';
   }
-  function render() { renderList(); renderForm(); renderSite(); bookmark(); sync(); }
+  function render() { renderList(); renderForm(); renderSite(); substack(); sync(); }
 
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
     b.onclick = function () {
