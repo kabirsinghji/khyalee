@@ -7,6 +7,12 @@ Live at https://kabirsinghji.github.io/khyalee/ and a sister site to https://kab
 
 - `data/khyal.json` holds everything on the site: its name and opening text, the sections, and every piece.
 - `index.html` with `site.js` and `style.css` draws the contents page from that file, and one piece at `?p=<id>`.
+  `?s=<section id>` is the contents page with that section open. A section with nothing in it is not shown.
+- Beside the page, `site.js` draws the panel: a search of every piece, the sections with their pieces, and the
+  switch between day and night.
+- `graph.js` draws the graph: a dot for the contents page, each section and each piece, and a line wherever one links
+  to another. A piece links to another piece by `[words](?p=its-id)` in its text. Beside a page it shows that page
+  and the pages joined to it; the button above it opens the whole graph.
 - `admin.html` edits that file in the browser and saves it to this repository through the GitHub API.
   It needs a fine-grained access token with Contents: Read and write on this repository. It reuses the
   token the main site's admin page keeps on the same device.
@@ -15,12 +21,14 @@ There is no build step. GitHub Pages serves the files as they are, and a saved c
 
 ## Substack
 
-Substack refuses requests from GitHub's servers, so new posts are fetched from Kabir's own browser instead. The
-admin page has a button, Get Substack posts, to drag to the bookmarks bar. Clicked on the Substack, the bookmark reads
-its feed and opens the admin page with the newest posts; any the site does not list yet (a post is known by its link)
-is added under Essays as a piece that links to it, ready to check and save. A post already listed is left as it is,
-so it can be moved to another section, reworded or given its own text. A deleted one comes back the next time the
-bookmark is used; hide it instead.
+Substack refuses requests from GitHub's servers and from pages on other sites, so posts are fetched from Kabir's own
+browser while it is on the Substack. The admin page has a button, Get Substack posts, to drag to the bookmarks bar.
+Clicked on the Substack, the bookmark reads its feed and opens the admin page with the newest posts and their text.
+Any post the site does not list yet (a post is known by its link) is added under Essays as a piece with that text,
+ready to check and save. A post already listed gets the text if it has none and is otherwise left as it is, so it can
+be moved to another section or reworded. A deleted one comes back the next time the bookmark is used; hide it instead.
+
+A piece with text opens on its own page here, with its link ("Read it on Substack") under the text.
 
 ## Writing a piece
 

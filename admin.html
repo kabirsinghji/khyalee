@@ -84,7 +84,7 @@ textarea.long { min-height: 22rem; }
         <p><b>From Substack</b></p>
         <p>Drag this button to your bookmarks bar, once on each computer:</p>
         <p><a class="btn" id="grab" href="#">Get Substack posts</a></p>
-        <p>After you post, click the bookmark. It opens your Substack; click it again there and it comes back here with any post this site does not list yet. Then press Save.</p>
+        <p>After you post, click the bookmark. It opens your Substack; click it again there and it opens this page with any post this site does not list yet, and its text. Then press Save.</p>
       </div>
     </div>
     <form id="form" autocomplete="off"></form>
@@ -184,7 +184,7 @@ textarea.long { min-height: 22rem; }
     ['when', 'Shown as', 'text', 'Optional. Shown in place of the date, for example “since 2020”.'],
     ['status', 'Status', 'text', 'Optional, for example “in progress”.'],
     ['summary', 'One line on what it is', 'short'],
-    ['link', 'Link', 'url', 'Optional. Where it can be read, for example the Substack post. A piece with a link and no text goes straight there.'],
+    ['link', 'Link', 'url', 'Optional. Where it can be read, for example the Substack post. A piece with a link and no text goes straight there; with text, the link is offered under it.'],
     ['linkText', 'Link wording', 'text', 'Optional. Left empty, a Substack link reads “Read it on Substack”.'],
     ['note', 'Margin note on the contents page', 'short'],
     ['body', 'Text', 'long'],
@@ -334,17 +334,25 @@ textarea.long { min-height: 22rem; }
 
   /* -------------------------------------------------------------- Substack -- */
   /* The bookmark. It runs on Substack's own page, so it stays plain ES5 with block comments only: it is turned into
-     a javascript: link. On the Substack it reads the feed, which lists the newest posts, and opens this page with
-     their titles, links, dates and subtitles after the #; anywhere else it goes to the Substack first. */
+     a javascript: link. On the Substack it reads the feed, which holds the newest posts whole, opens this page in a
+     new tab and hands it their titles, links, dates, subtitles and text. If the browser will not open a tab, it comes
+     here in the same one with everything but the text after the #. Anywhere else it goes to the Substack first. */
   function grab(admin, base) {
     if (location.origin !== base) { alert('Opening your Substack. Once it has loaded, click the bookmark again.'); location.href = base + '/archive'; return; }
+    var tab = window.open(admin + '#substack'), out = null, asked = false;
+    function hand() { if (tab && asked && out) { tab.postMessage({ khyalPosts: out }, admin.replace(/^(https?:\/\/[^\/]+).*$/, '$1')); } }
+    window.addEventListener('message', function (e) { if (tab && e.source === tab && e.data === 'khyal-ready') { asked = true; hand(); } });
     fetch('/feed', { credentials: 'omit' }).then(function (r) { if (!r.ok) { throw new Error('the feed answered ' + r.status); } return r.text(); }).then(function (t) {
-      var items = new DOMParser().parseFromString(t, 'text/xml').getElementsByTagName('item'), out = [];
+      var items = new DOMParser().parseFromString(t, 'text/xml').getElementsByTagName('item'), got = [], bare = [];
       for (var i = 0; i < items.length; i++) {
         var g = function (n) { var e = items[i].getElementsByTagName(n)[0]; return e ? e.textContent.replace(/^\s+|\s+$/g, '') : ''; };
-        if (g('link') && g('title')) { out.push({ t: g('title'), l: g('link'), d: g('pubDate'), s: g('description') }); }
+        if (g('link') && g('title')) {
+          got.push({ t: g('title'), l: g('link'), d: g('pubDate'), s: g('description'), h: g('content:encoded') });
+          bare.push({ t: g('title'), l: g('link'), d: g('pubDate'), s: g('description') });
+        }
       }
-      location.href = admin + '#substack=' + encodeURIComponent(JSON.stringify(out));
+      if (!tab) { location.href = admin + '#substack=' + encodeURIComponent(JSON.stringify(bare)); return; }
+      out = got; hand();
     }).catch(function (e) { alert('Your Substack posts could not be read: ' + e.message); });
   }
   function linkKey(u) { return String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase(); }   /* the same post always compares equal */
@@ -354,27 +362,115 @@ textarea.long { min-height: 22rem; }
     $('grab').href = 'javascript:(' + grab.toString().replace(/\s*\n\s*/g, ' ') + ')(' + JSON.stringify(location.origin + location.pathname) + ',' + JSON.stringify(base) + ')';
   }
   $('grab').onclick = function (ev) { ev.preventDefault(); note('', 'Drag the Get Substack posts button to the bookmarks bar instead of clicking it here.'); };
-  /* Arriving from the bookmark: add each post not listed yet (a post is known by its link) as a piece that links to it. */
-  function fromSubstack() {
-    var m = /[#&]substack=([^&]*)/.exec(location.hash), posts, have = {}, added = [];
-    if (!m) return;
-    history.replaceState(null, '', location.pathname + location.search);
-    try { posts = JSON.parse(decodeURIComponent(m[1])); } catch (e) { posts = null; }
+
+  /* A post's text as Substack sends it (HTML), turned into the plain marks the Text box uses, so it can be read
+     and changed here like any other piece. Headings become sections that fold, quotations and pull-quotes keep
+     their mark, pictures stay where they are kept on Substack and are shown from there, a video or an attached file
+     becomes a link to it. Buttons and forms are left out.
+     The HTML is only read, in a document of its own: nothing in it runs or reaches this page. */
+  function fromHtml(html) {
+    var doc = new DOMParser().parseFromString(String(html || ''), 'text/html'), out = [];
+    function tidy(t) { return t.replace(/[ \t ]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/^\s+|\s+$/g, ''); }
+    function words(el) {   /* the words inside an element, with *italic*, **bold** and [links](address) kept */
+      var t = '';
+      [].forEach.call(el.childNodes, function (n) {
+        if (n.nodeType === 3) { t += n.data.replace(/\s+/g, ' '); return; }
+        if (n.nodeType !== 1) return;
+        var tag = n.tagName, x;
+        if (tag === 'BR') { t += '\n'; return; }
+        if (/^(SCRIPT|STYLE|BUTTON|SVG|FORM|IFRAME|IMG|PICTURE|FIGURE|INPUT|VIDEO|AUDIO)$/i.test(tag)) return;
+        if (/mention/.test(n.getAttribute('class') || '')) {   /* someone named in the post: Substack keeps the name in the tag, not in its words */
+          try { t += String(JSON.parse(n.getAttribute('data-attrs')).name || ''); } catch (e) { t += n.textContent; }
+          return;
+        }
+        x = words(n);
+        if (!x.replace(/\s/g, '')) { t += x; return; }
+        var pre = /^\s/.test(x) ? ' ' : '', post = /\s$/.test(x) ? ' ' : '', to = n.getAttribute('href') || '';
+        x = tidy(x);
+        if (tag === 'EM' || tag === 'I') t += pre + '*' + x + '*' + post;
+        else if (tag === 'STRONG' || tag === 'B') t += pre + '**' + x + '**' + post;
+        else if (tag === 'A' && /^https?:\/\/[^\s)]+$/.test(to)) t += pre + '[' + x.replace(/[\[\]\n]/g, ' ') + '](' + to + ')' + post;
+        else if (tag === 'SUP') t += pre + x.replace(/\d/g, function (d) { return '\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079'.charAt(d); }) + post;   /* raised numbers stay raised */
+        else t += pre + x + post;
+      });
+      return t;
+    }
+    function picture(el) {
+      var img = el.tagName === 'IMG' ? el : el.querySelector('img'), cap = el.querySelector && el.querySelector('figcaption'), src = img && (img.getAttribute('src') || '');
+      if (src && /^https:\/\/[^\s)]+$/.test(src)) out.push('![' + (cap ? tidy(words(cap)).replace(/[\[\]\n]/g, ' ') : '') + '](' + src + ')');
+    }
+    function file(el) {   /* a file attached to the post: its name, its size and kind, and where to get it */
+      var a = el.querySelector('a[href]'), name = el.querySelector('[class*="details-h1"]'), kind = el.querySelector('[class*="details-h2"]'), to = (a && a.getAttribute('href')) || '';
+      if (/^https:\/\/[^\s)]+$/.test(to)) out.push('[' + tidy((name ? words(name) : 'The file') + (kind ? ' (' + tidy(words(kind)) + ')' : '')).replace(/[\[\]\n]/g, ' ') + '](' + to + ')');
+    }
+    function video(el) {
+      var f = el.tagName === 'IFRAME' ? el : el.querySelector('iframe'), m = /(?:youtube(?:-nocookie)?\.com\/embed\/|youtu\.be\/)([\w-]{6,})/.exec((f && f.getAttribute('src')) || '');
+      if (m) out.push('[Watch the video on YouTube](https://www.youtube.com/watch?v=' + m[1] + ')');
+    }
+    function block(el) {
+      var tag = el.tagName, cls = String(el.getAttribute('class') || ''), t;
+      if (/file-embed/.test(cls)) { file(el); return; }
+      if (/youtube/.test(cls) || tag === 'IFRAME') { video(el); return; }
+      if (/^(SCRIPT|STYLE|BUTTON|SVG|FORM|IFRAME|INPUT|VIDEO|AUDIO|HR)$/i.test(tag) || /subscri|button-wrapper|footnote|paywall|poll-embed|share/i.test(cls)) return;
+      if (/^H[1-6]$/.test(tag)) { t = tidy(words(el)).replace(/\n/g, ' ').replace(/\*/g, ''); if (t) out.push('## ' + t); }
+      else if (tag === 'P') { t = tidy(words(el)); if (t) out.push(t); }
+      else if (tag === 'BLOCKQUOTE' || /pullquote/.test(cls)) {
+        var ps = [].filter.call(el.children, function (c) { return c.tagName === 'P'; });
+        (ps.length ? ps : [el]).forEach(function (c) { t = tidy(words(c)); if (t) out.push('> ' + t.replace(/\n/g, '\n> ')); });
+      }
+      else if (tag === 'UL' || tag === 'OL') [].forEach.call(el.children, function (li, i) { t = tidy(words(li)).replace(/\n/g, ' '); if (t) out.push((tag === 'OL' ? (i + 1) + '. ' : '• ') + t); });
+      else if (tag === 'FIGURE' || tag === 'IMG' || tag === 'PICTURE') picture(el);
+      else if (el.children.length && [].some.call(el.children, function (c) { return /^(P|DIV|H[1-6]|BLOCKQUOTE|UL|OL|FIGURE|SECTION|ARTICLE)$/.test(c.tagName); })) [].forEach.call(el.children, block);
+      else if (el.querySelector('img') && !tidy(words(el))) picture(el);
+      else { t = tidy(words(el)); if (t) out.push(t); }
+    }
+    [].forEach.call(doc.body.children, block);
+    return out.join('\n\n');
+  }
+
+  /* What the bookmark brought. A post is known by its link. One not listed yet is added as a piece with its text;
+     one already listed gets the text if it has none, and is otherwise left as it is. */
+  function takePosts(posts) {
+    var have = {}, added = [], filled = 0;
     if (!Array.isArray(posts)) { note('err', 'What the bookmark brought back from Substack could not be read.'); return; }
-    S.data.pieces.forEach(function (p) { if (p.link) have[linkKey(p.link)] = 1; });
+    S.data.pieces.forEach(function (p) { if (p.link) have[linkKey(p.link)] = p; });
     var section = S.data.sections.some(function (s) { return s.id === 'essays'; }) ? 'essays' : (S.data.sections[0] || {}).id;
     posts.forEach(function (x) {
-      if (!x || !x.t || !/^https:\/\/\S+$/.test(x.l || '') || have[linkKey(x.l)]) return;
+      if (!x || !x.t || !/^https:\/\/\S+$/.test(x.l || '')) return;
+      var text = x.h ? fromHtml(x.h) : '', old = have[linkKey(x.l)];
+      if (old) { if (text && !old.body) { old.body = text; filled++; } return; }
       var p = { id: '', section: section, title: String(x.t) }, d = new Date(x.d), sub = String(x.s || '').replace(/<[^>]+>/g, '').trim();
       if (!isNaN(d)) p.date = d.toISOString().slice(0, 10);
       if (sub) p.summary = sub;
-      p.link = x.l; p.id = freeId(slug(linkKey(x.l).split('/').pop()), S.data.pieces.concat(added), p);
-      have[linkKey(x.l)] = 1; added.push(p);
+      p.link = x.l;
+      if (text) p.body = text;
+      p.id = freeId(slug(linkKey(x.l).split('/').pop()), S.data.pieces.concat(added), p);
+      have[linkKey(x.l)] = p; added.push(p);
     });
-    if (!added.length) { note('', 'Nothing new on Substack: every post in its feed is already listed here.'); return; }
-    S.data.pieces = added.concat(S.data.pieces); S.fresh = S.fresh.concat(added); S.sel = added[0].id;
+    if (!added.length && !filled) { note('', 'Nothing new on Substack: every post in its feed is already listed here.'); return; }
+    S.data.pieces = added.concat(S.data.pieces); S.fresh = S.fresh.concat(added);
+    if (added.length) S.sel = added[0].id;
     render();
-    note('', (added.length === 1 ? 'One new post' : added.length + ' new posts') + ' from Substack added under ' + ((S.data.sections.filter(function (s) { return s.id === section; })[0] || {}).name || 'the first section') + (added.length === 1 ? '. Check it, then press Save to put it on the site.' : '. Check them, then press Save to put them on the site.'));
+    var said = [];
+    if (added.length) said.push((added.length === 1 ? 'One new post' : added.length + ' new posts') + ' from Substack added under ' + ((S.data.sections.filter(function (s) { return s.id === section; })[0] || {}).name || 'the first section'));
+    if (filled) said.push((added.length ? 'the' : 'The') + ' text of ' + (filled === 1 ? 'one post' : filled + ' posts') + ' already listed brought in');
+    note('', said.join(', and ') + '. Check ' + (added.length + filled === 1 ? 'it' : 'them') + ', then press Save to put ' + (added.length + filled === 1 ? 'it' : 'them') + ' on the site.');
+  }
+  /* Arriving from the bookmark: in a tab it opened, ask it for the posts and wait; in the same tab, read them after the #. */
+  function fromSubstack() {
+    var m = /[#&]substack=([^&]*)/.exec(location.hash), posts;
+    if (location.hash === '#substack' && window.opener) {
+      var base = String(S.data.site.substack || '').replace(/^(https?:\/\/[^\/]+).*$/, '$1');
+      history.replaceState(null, '', location.pathname + location.search);
+      window.addEventListener('message', function (e) { if (e.origin === base && e.data && e.data.khyalPosts) takePosts(e.data.khyalPosts); });
+      try { window.opener.postMessage('khyal-ready', '*'); } catch (e) {}
+      note('', 'Waiting for your Substack posts…');
+      return;
+    }
+    if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    try { posts = JSON.parse(decodeURIComponent(m[1])); } catch (e) { posts = null; }
+    takePosts(posts);
   }
 
   /* -------------------------------------------------------------- settings -- */
