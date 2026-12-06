@@ -42,6 +42,7 @@ button.quiet { border-color: var(--rule); }
 .ss p { margin: 0 0 .6rem; }
 .ss b { font-weight: 500; color: var(--ink); }
 .ss .btn { display: inline-block; text-decoration: none; cursor: grab; }
+.ss button { padding: .15rem .5rem; font-size: .7rem; }
 .empty { margin: 0; padding-left: .6rem; font-family: var(--mono); font-size: .7rem; color: var(--faint); }
 .zone { margin-top: 1.1rem; padding-bottom: .1rem; }
 .zone:first-child { margin-top: 0; }
@@ -104,6 +105,7 @@ textarea.long { min-height: 22rem; }
         <p><b>From Substack</b></p>
         <p>Drag this button to your bookmarks bar, once on each computer:</p>
         <p><a class="btn" id="grab" href="#">Get Substack posts</a></p>
+        <p>If the bookmarks bar is not showing, press Ctrl+Shift+B (on a Mac, Cmd+Shift+B) and drag again. If dragging still does nothing: <button type="button" class="quiet" id="grabcopy">Copy the bookmark</button> then make a new bookmark by hand and paste this in as its address.</p>
         <p>After you post, click the bookmark. It opens your Substack; click it again there and it opens this page with any post this site does not list yet, and its text. Then press Save.</p>
       </div>
     </div>
@@ -438,6 +440,11 @@ textarea.long { min-height: 22rem; }
     $('grab').parentNode.parentNode.hidden = !base;
     $('grab').href = 'javascript:(' + grab.toString().replace(/\s*\n\s*/g, ' ') + ')(' + JSON.stringify(location.origin + location.pathname) + ',' + JSON.stringify(base) + ')';
   }
+  $('grabcopy').onclick = function () {
+    navigator.clipboard.writeText($('grab').href).then(function () {
+      note('', 'Copied. Now make a new bookmark by hand (right-click the bookmarks bar and add a page), name it Get Substack posts, and paste into its address box.');
+    }, function () { note('err', 'The browser would not copy it. Drag the button to the bookmarks bar instead.'); });
+  };
   $('grab').onclick = function (ev) { ev.preventDefault(); note('', 'Drag the Get Substack posts button to the bookmarks bar instead of clicking it here.'); };
 
   /* A post's text as Substack sends it (HTML), turned into the plain marks the Text box uses, so it can be read
