@@ -66,8 +66,6 @@ details[open] > summary::before { content: "▾"; }
 details > p, details > blockquote { margin-left: 1.1rem; }
 .list { list-style: none; margin: .3rem 0 0; padding: 0 0 0 1.1rem; }
 .list li { padding: .28rem 0; line-height: 1.4; }
-.list.tagged { margin-top: 1.2rem; padding-left: 0; }   /* a tag's page: its pieces, not folded under a heading */
-.list.tagged .d { display: block; margin: 0; white-space: normal; }
 .d { margin-left: .5rem; font-family: var(--mono); font-size: .72rem; color: var(--soft); white-space: nowrap; }
 
 /* a note sits in the margin, level with the line it is attached to */
@@ -119,7 +117,6 @@ sup { font-family: var(--mono); font-size: .62rem; line-height: 0; margin-left: 
 .side [aria-current] { color: var(--ink); font-weight: 500; text-decoration: none; }
 .found p { margin: 0; }
 .found .n, .side summary .n { margin-left: .3rem; }
-.kids a .n { display: inline-block; }   /* a tag's count stands clear of the underline */
 .side-links { display: flex; flex-direction: column; gap: .25rem; margin: 1rem 0 .3rem; padding-top: .8rem; border-top: 1px solid var(--rule); }
 
 @media (min-width: 80em) {

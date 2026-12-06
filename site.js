@@ -25,22 +25,8 @@
   function home(sec) { var a = (sec ? ['s=' + encodeURIComponent(sec)] : []).concat(previewing ? ['preview'] : []); return './' + (a.length ? '?' + a.join('&') : ''); }
   /* where a piece leads: its own page if it has text, else its link, else its section on the contents page */
   function leads(p) { return p.body ? href(p.id) : p.link || home(p.section); }
-  /* Tags: a piece's own list of words. The same word in any capitals is the same tag; its page is ?t=the-word. */
-  function tkey(t) { return String(t).trim().toLowerCase(); }
+  /* A piece's tags: its own list of words, kept out of sight. The same word in any capitals is the same tag. */
   function tagged(p) { return (Array.isArray(p.tags) ? p.tags : []).map(function (t) { return String(t).trim(); }).filter(Boolean); }
-  function thref(t) { return './?t=' + encodeURIComponent(tkey(t)) + (previewing ? '&preview' : ''); }
-  /* every tag on the pieces given, in the order first met: [{ key, name, pieces }] */
-  function tagsOn(list) {
-    var by = {}, out = [];
-    list.forEach(function (p) {
-      tagged(p).forEach(function (t) {
-        var k = tkey(t);
-        if (!by[k]) out.push(by[k] = { key: k, name: t, pieces: [] });
-        if (by[k].pieces.indexOf(p) < 0) by[k].pieces.push(p);
-      });
-    });
-    return out;
-  }
   function newest(a, b) { return (b.date || '') < (a.date || '') ? -1 : (b.date || '') > (a.date || '') ? 1 : 0; }
   function count(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
   /* The first letter of a text, set large. It takes an opening quotation mark with it, and a letter keeps the
@@ -123,23 +109,10 @@
     var facts = [sec ? sec.name : '', when(p), p.status ? 'status: ' + p.status : '', 'by ' + S.author].filter(Boolean);
     app.innerHTML = banner() + '<p class="crumb"><a href="./' + (previewing ? '?preview' : '') + '">' + esc(S.title) + '</a>' + (S.titlePa ? ' <span class="pa" lang="pa">' + esc(S.titlePa) + '</span>' : '') + '</p>' + plot(S) +
       '<header class="head piece"><h1>' + esc(p.title) + '</h1>' + (p.summary ? '<p class="desc">' + inline(p.summary) + '</p>' : '') +
-      '<p class="facts">' + esc(facts.join(' · ')) + (tagged(p).length ? '<br>' + tagged(p).map(function (t) { return '<a href="' + esc(thref(t)) + '">' + esc(t) + '</a>'; }).join(', ') : '') +
-      '</p></header><div class="text">' + body(p.body || '') +
+      '<p class="facts">' + esc(facts.join(' · ')) + '</p></header><div class="text">' + body(p.body || '') +
       (p.link ? '<p class="out"><a href="' + esc(p.link) + '" rel="noopener">' + esc(p.linkText || (host(p.link) ? 'Read it on ' + host(p.link) : 'Read it')) + '</a></p>' : '') +
       foot(S, true) + '</div>';
     document.title = p.title + ' — ' + S.title;
-  }
-
-  /* A tag's page: the pieces that carry it, newest first. */
-  function tagPage(D, t) {
-    var S = D.site;
-    function sec(p) { return (D.sections.filter(function (s) { return s.id === p.section; })[0] || {}).name; }
-    app.innerHTML = banner() + '<p class="crumb"><a href="./' + (previewing ? '?preview' : '') + '">' + esc(S.title) + '</a>' + (S.titlePa ? ' <span class="pa" lang="pa">' + esc(S.titlePa) + '</span>' : '') + '</p>' + plot(S) +
-      '<header class="head piece"><h1>' + esc(t.name) + '</h1><p class="facts">tag · ' + count(t.pieces.length, 'piece') + '</p></header><div class="text"><ul class="list tagged">' +
-      t.pieces.slice().sort(newest).map(function (p) {
-        return '<li><a href="' + esc(leads(p)) + '"' + (!p.body && p.link ? ' rel="noopener"' : '') + '>' + esc(p.title) + '</a><span class="d">' + esc([sec(p), when(p)].filter(Boolean).join(', ')) + '</span></li>';
-      }).join('') + '</ul>' + foot(S, true) + '</div>';
-    document.title = t.name + ' — ' + S.title;
   }
 
   /* Notes are numbered by what is showing: 1, 2, 3 down the page, skipping any inside a closed section,
@@ -170,16 +143,20 @@
       pages.push({ id: 's:' + sec.id, name: sec.name, href: home(sec.id), kind: 'sec', sec: sec.id }); links.push(['', 's:' + sec.id]);
       list.forEach(function (p) { known[p.id] = 1; pages.push({ id: p.id, name: p.title, href: leads(p), kind: 'piece', sec: sec.id }); links.push(['s:' + sec.id, p.id]); });
     });
+    function join(a, b) {   /* one line between two pieces, however many reasons there are for it */
+      if (known[a] && known[b] && a !== b && !links.some(function (l) { return (l[0] === a && l[1] === b) || (l[0] === b && l[1] === a); })) links.push([a, b]);
+    }
+    var carry = {};   /* tag: the pieces that carry it */
     shown.forEach(function (p) {
-      if (known[p.id]) String(p.body || '').replace(/\]\((?:\.\/)?\?p=([^)&\s]+)/g, function (_, id) {
+      if (!known[p.id]) return;
+      String(p.body || '').replace(/\]\((?:\.\/)?\?p=([^)&\s]+)/g, function (_, id) {
         try { id = decodeURIComponent(id); } catch (e) {}
-        if (known[id] && id !== p.id && !links.some(function (l) { return (l[0] === p.id && l[1] === id) || (l[0] === id && l[1] === p.id); })) links.push([p.id, id]);
+        join(p.id, id);
       });
+      tagged(p).forEach(function (t) { t = t.toLowerCase(); (carry[t] = carry[t] || []).push(p.id); });
     });
-    tagsOn(shown.filter(function (p) { return known[p.id]; })).forEach(function (t) {
-      pages.push({ id: 't:' + t.key, name: t.name, href: thref(t.key), kind: 'tag' });
-      t.pieces.forEach(function (p) { links.push([p.id, 't:' + t.key]); });
-    });
+    /* tags are not drawn: two pieces that share one are joined, as if each linked to the other */
+    Object.keys(carry).forEach(function (t) { carry[t].forEach(function (a, i) { carry[t].slice(i + 1).forEach(function (b) { join(a, b); }); }); });
     return { pages: pages, links: links };
   }
   /* What the small graph shows: the page being read and the pages joined to it. On the contents page the pieces
@@ -190,7 +167,7 @@
     G.links.forEach(function (l) { if (l[0] === here) keep[l[1]] = 1; else if (l[1] === here) keep[l[0]] = 1; });
     G.pages.forEach(function (p) { if (p.kind === 'piece' && open[p.sec]) keep[p.id] = 1; });
     return {
-      pages: G.pages.filter(function (p) { return keep[p.id]; }).map(function (p) { return { id: p.id, name: p.name, href: p.href, here: p.id === here, open: p.kind === 'tag', named: here !== '' || p.kind !== 'piece' }; }),
+      pages: G.pages.filter(function (p) { return keep[p.id]; }).map(function (p) { return { id: p.id, name: p.name, href: p.href, here: p.id === here, named: here !== '' || p.kind !== 'piece' }; }),
       links: G.links.filter(function (l) { return keep[l[0]] && keep[l[1]]; })
     };
   }
@@ -202,7 +179,9 @@
     function fill() {
       var open = {};
       sections().forEach(function (d) { if (d.open) open[d.getAttribute('data-sec')] = 1; });
-      var A = around(G, here, open); small.set(A.pages, A.links);
+      var A = around(G, here, open);
+      if (here !== '') box.style.height = A.pages.length > 5 ? '19rem' : A.pages.length > 3 ? '16rem' : '';   /* a piece joined to many gets a taller box, so their names have room */
+      small.set(A.pages, A.links);
     }
     if (box) {
       small = KhyalGraph.mount(box, {
@@ -219,16 +198,16 @@
     }
     /* the full graph, over the page: every page, each with its name */
     function full() {
-      var back = document.activeElement, over = document.createElement('div'), small = window.innerWidth < 640, tags = G.pages.filter(function (p) { return p.kind === 'tag'; }).length;
+      var back = document.activeElement, over = document.createElement('div'), small = window.innerWidth < 640;
       var tip = 'Drag a page to move it, or the space between to move them all. ' + (window.matchMedia('(pointer: coarse)').matches ? 'Pinch' : 'Scroll') + ' to come closer' + (small ? ' and see every name.' : '.');
       over.className = 'over'; over.setAttribute('role', 'dialog'); over.setAttribute('aria-modal', 'true'); over.setAttribute('aria-label', 'Graph of ' + D.site.title);
-      over.innerHTML = '<div class="over-in"><p class="over-top"><span class="over-name">Graph of ' + esc(D.site.title) + '</span><span class="n">' + count(G.pages.length - tags, 'page') + ', ' + (tags ? count(tags, 'tag') + ', ' : '') + count(G.links.length, 'link') + '</span>' +
+      over.innerHTML = '<div class="over-in"><p class="over-top"><span class="over-name">Graph of ' + esc(D.site.title) + '</span><span class="n">' + count(G.pages.length, 'page') + ', ' + count(G.links.length, 'link') + '</span>' +
         '<button type="button" class="key over-x">Close</button></p><div class="gr"></div><p class="gsay">' + tip + '</p></div>';
       document.body.appendChild(over); document.documentElement.classList.add('held');
       var line = over.querySelector('.gsay'), big = KhyalGraph.mount(over.querySelector('.gr'), { roam: true, say: function (n) { line.textContent = n ? n.name : tip; } });
       over.querySelector('.gr').graph = big;
-      /* on a narrow screen the names of pieces and tags wait until the picture is brought closer, or one is pointed at */
-      big.set(G.pages.map(function (p) { return { id: p.id, name: p.name, href: p.href, here: p.id === here, open: p.kind === 'tag', named: !small || p.kind === 'home' || p.kind === 'sec' || p.id === here }; }), G.links);
+      /* on a narrow screen the pieces' names wait until the picture is brought closer, or a page is pointed at */
+      big.set(G.pages.map(function (p) { return { id: p.id, name: p.name, href: p.href, here: p.id === here, named: !small || p.kind !== 'piece' || p.id === here }; }), G.links);
       function key(ev) { if (ev.key === 'Escape') shut(); }
       function shut() { big.end(); over.remove(); document.documentElement.classList.remove('held'); document.removeEventListener('keydown', key); if (back && back.focus) back.focus(); }
       document.addEventListener('keydown', key);
@@ -251,9 +230,6 @@
       return '<details' + (list.some(function (p) { return p.id === here; }) ? ' open' : '') + '><summary>' + esc(sec.name) + ' <span class="n">' + list.length + '</span></summary><div class="kids">' +
         list.map(function (p) { return '<a href="' + esc(leads(p)) + '"' + (p.id === here ? ' aria-current="page"' : '') + '>' + esc(p.title) + '</a>'; }).join('') + '</div></details>';
     }).join('');
-    var tags = tagsOn(shown.filter(function (p) { return name(p.section); }));
-    if (tags.length) tree += '<details' + (/^t:/.test(here) ? ' open' : '') + '><summary>Tags <span class="n">' + tags.length + '</span></summary><div class="kids">' +
-      tags.map(function (t) { return '<a href="' + esc(thref(t.key)) + '"' + ('t:' + t.key === here ? ' aria-current="page"' : '') + '>' + esc(t.name) + '<span class="n">' + t.pieces.length + '</span></a>'; }).join('') + '</div></details>';
     side.innerHTML = '<div class="side-top"><a class="side-name" href="' + esc(home()) + '">' + esc(S.title) + (S.titlePa ? ' <span class="pa" lang="pa">' + esc(S.titlePa) + '</span>' : '') + '</a>' +
       '<span class="keys"><button type="button" class="key gfull">Graph</button><button type="button" class="key" id="tone"></button></span></div>' +
       '<details class="fold" id="fold"><summary>Contents and search</summary>' +
@@ -297,18 +273,14 @@
   }
 
   function draw(D) {
-    var id = q.get('p'), p = id && D.pieces.filter(function (x) { return x.id === id && !x.hidden; })[0];
-    var tk = !id && q.get('t'), sectioned = D.pieces.filter(function (x) { return !x.hidden && D.sections.some(function (s) { return s.id === x.section; }); });
-    var t = tk && tagsOn(sectioned).filter(function (x) { return x.key === tkey(tk); })[0], lost = (id && !p) || (tk && !t);
-    if (lost) app.innerHTML = '<div class="text"><p>There is ' + (id ? 'no piece' : 'nothing') + ' at this address. <a href="./">Go to the contents</a>.</p></div>';
+    var id = q.get('p'), p = id && D.pieces.filter(function (x) { return x.id === id && !x.hidden; })[0], lost = id && !p;
+    if (lost) app.innerHTML = '<div class="text"><p>There is no piece at this address. <a href="./">Go to the contents</a>.</p></div>';
     else if (p) piece(D, p);
-    else if (t) tagPage(D, t);
     else contents(D);
     renumber();
-    var here = lost ? null : p ? p.id : t ? 't:' + t.key : '';
-    panel(D, here);
-    graphs(D, here);
-    var asked = here === '' && app.querySelector('details[data-sec][open]');   /* arrived at a section by its address */
+    panel(D, lost ? null : p ? p.id : '');
+    graphs(D, lost ? null : p ? p.id : '');
+    var asked = !p && app.querySelector('details[data-sec][open]');   /* arrived at a section by its address */
     if (asked) asked.scrollIntoView({ block: 'center' });
   }
 

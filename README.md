@@ -14,9 +14,9 @@ Live at https://kabirsinghji.github.io/khyalee/ and a sister site to https://kab
   to another. A piece links to another piece by `[words](?p=its-id)` in its text. Beside a page it shows that page
   and the pages joined to it; the button above it opens the whole graph.
 - A piece can carry tags (`"tags": ["…"]`, typed in the admin page's Tags box or picked from the buttons under it,
-  which show every tag in use). Each tag is a ring in the graph
-  joined to its pieces, has a page of its own at `?t=the-tag` listing them, and is listed in the panel. The same
-  word in any capitals is the same tag.
+  which show every tag in use). Tags are not shown on the site. Two pieces that share a tag are joined by a line in
+  the graph, as if each linked to the other, and the search finds a piece by its tags. The same word in any capitals
+  is the same tag.
 - `admin.html` edits that file in the browser and saves it to this repository through the GitHub API.
   In its list of pieces, a piece can be dragged onto another section to file it there.
   It needs a fine-grained access token with Contents: Read and write on this repository. It reuses the

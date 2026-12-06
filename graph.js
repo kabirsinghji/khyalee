@@ -52,7 +52,7 @@
         f = (d - L) * .03 * heat; dx /= d; dy /= d;
         l.a.vx += dx * f; l.a.vy += dy * f; l.b.vx -= dx * f; l.b.vy -= dy * f;
       });
-      var mx = W / 2 - (o.roam ? Math.min(80, W * .2) : 34), top = -H / 2 + 14, low = H / 2 - (o.roam ? 60 : 40);   /* room at the sides and under the lowest dots for their names */
+      var mx = W / 2 - (o.roam ? Math.min(80, W * .2) : 34), top = -H / 2 + 14, low = H / 2 - (o.roam ? 60 : 58);   /* room at the sides and under the lowest dots for their names */
       pages.forEach(function (n) {
         if (held && held.n === n) { n.vx = n.vy = 0; return; }
         var home = (n.here && !o.roam ? .04 : .005) * heat;   /* beside a page, that page keeps the middle */
@@ -108,9 +108,8 @@
       pages.forEach(function (n) {
         var fade = n.see * (1 - .72 * n.dim), r = n.r + (n.here ? 1.5 : 0);
         g.globalAlpha = fade;
-        g.fillStyle = n.open ? ink.paper : n.lit > .5 ? ink.ink : ink.soft;
+        g.fillStyle = n.lit > .5 ? ink.ink : ink.soft;
         g.beginPath(); g.arc(n.x, n.y, r, 0, 6.2832); g.fill();
-        if (n.open) { g.strokeStyle = n.lit > .5 ? ink.ink : ink.soft; g.lineWidth = 1.2 * px; g.stroke(); }   /* a tag is a ring, a page a dot */
         if (n.ring > .05) {
           g.globalAlpha = fade * n.ring; g.strokeStyle = ink.ink; g.lineWidth = 1.2 * px;
           g.beginPath(); g.arc(n.x, n.y, r + 3 * px, 0, 6.2832); g.stroke();
@@ -218,7 +217,7 @@
       links = links.filter(function (l) { return l[0] !== l[1]; });
       pages = list.map(function (p, i) {
         var n = old[p.id] || { x: 0, y: 0, vx: 0, vy: 0, see: 0, dim: 0, lit: 0, word: 0, ring: 0, fresh: true };
-        n.id = p.id; n.name = p.name; n.href = p.href; n.here = !!p.here; n.named = !!p.named; n.open = !!p.open; n.at = i;
+        n.id = p.id; n.name = p.name; n.href = p.href; n.here = !!p.here; n.named = !!p.named; n.at = i;
         n.r = 2.6 + .85 * links.filter(function (l) { return l[0] === p.id || l[1] === p.id; }).length;
         by[p.id] = n; return n;
       });
@@ -242,7 +241,7 @@
     var dark = window.matchMedia('(prefers-color-scheme: dark)'); dark.addEventListener('change', retone);
     return {
       set: set,
-      state: function () { return { heat: heat, hot: hot ? hot.id : null, zoom: view.k, pages: pages.map(function (n) { return { id: n.id, x: Math.round(n.x), y: Math.round(n.y), r: n.r, word: n.word, dim: n.dim, open: n.open }; }), lines: lines.length }; },
+      state: function () { return { heat: heat, hot: hot ? hot.id : null, zoom: view.k, pages: pages.map(function (n) { return { id: n.id, x: Math.round(n.x), y: Math.round(n.y), r: n.r, word: n.word, dim: n.dim }; }), lines: lines.length }; },
       spot: function (id) { var n = by[id], r = cv.getBoundingClientRect(); return n ? { x: r.left + W / 2 + view.x + n.x * view.k, y: r.top + H / 2 + view.y + n.y * view.k } : null; },
       end: function () { if (frame) cancelAnimationFrame(frame); watch.disconnect(); window.removeEventListener('khyal-tone', retone); dark.removeEventListener('change', retone); cv.remove(); }
     };
