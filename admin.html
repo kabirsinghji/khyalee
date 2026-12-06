@@ -43,6 +43,11 @@ button.quiet { border-color: var(--rule); }
 .ss b { font-weight: 500; color: var(--ink); }
 .ss .btn { display: inline-block; text-decoration: none; cursor: grab; }
 .empty { margin: 0; padding-left: .6rem; font-family: var(--mono); font-size: .7rem; color: var(--faint); }
+.zone { margin-top: 1.1rem; padding-bottom: .1rem; }
+.zone:first-child { margin-top: 0; }
+.zone .group { margin-top: 0; }
+.zone.aim { outline: 1px dashed var(--ink); outline-offset: 5px; }   /* where a dragged piece would land */
+.pick[draggable] { cursor: grab; }
 #add { margin-top: 1.2rem; }
 .f { display: block; margin: 0 0 1rem; }
 .f > span { display: block; margin-bottom: .25rem; font-family: var(--mono); font-size: .74rem; color: var(--soft); }
@@ -198,6 +203,7 @@ textarea.long { min-height: 22rem; }
     ['link', 'Link', 'url', 'Optional. Where it can be read, for example the Substack post. A piece with a link and no text goes straight there; with text, the link is offered under it.'],
     ['linkText', 'Link wording', 'text', 'Optional. Left empty, a Substack link reads “Read it on Substack”.'],
     ['note', 'Margin note on the contents page', 'short'],
+    ['tags', 'Tags', 'tags', 'Optional. Separate them with commas. Pieces that share a tag are joined in the graph, and each tag has a page listing its pieces.'],
     ['body', 'Text', 'long'],
     ['hidden', 'Keep it off the site for now', 'check']
   ];
@@ -220,13 +226,44 @@ textarea.long { min-height: 22rem; }
     D.sections.concat([{ id: null, name: 'In no section' }]).forEach(function (sec) {
       var list = D.pieces.filter(function (p) { return sec.id ? p.section === sec.id : !D.sections.some(function (s) { return s.id === p.section; }); });
       if (!sec.id && !list.length) return;
-      html += '<p class="group">' + esc(sec.name) + '</p>' + (list.length ? list.map(function (p) {
-        return '<button type="button" class="pick" data-id="' + esc(p.id) + '" aria-current="' + (p.id === S.sel) + '">' + esc(p.title || 'Untitled') +
+      html += '<div class="zone"' + (sec.id ? ' data-sec="' + esc(sec.id) + '"' : '') + '><p class="group">' + esc(sec.name) + '</p>' + (list.length ? list.map(function (p) {
+        return '<button type="button" class="pick" draggable="true" data-id="' + esc(p.id) + '" aria-current="' + (p.id === S.sel) + '">' + esc(p.title || 'Untitled') +
           '<small>' + esc([label(p), p.hidden ? 'off the site' : '', p.body ? 'has text' : p.link ? 'link only' : 'no page'].filter(Boolean).join(' · ')) + '</small></button>';
-      }).join('') : '<p class="empty">none yet</p>');
+      }).join('') : '<p class="empty">none yet</p>') + '</div>';
     });
     $('list').innerHTML = html;
   }
+  /* A piece can be dragged from the list onto another section, which files it there. (The Section box does the same.) */
+  var dragged = null;
+  function zoneAt(ev) {   /* the section under the pointer, if dropping there would move the piece */
+    var z = ev.target.closest && ev.target.closest('.zone[data-sec]'), p = dragged && S.data.pieces.filter(function (x) { return x.id === dragged; })[0];
+    return z && p && p.section !== z.getAttribute('data-sec') ? z : null;
+  }
+  function unmark() { [].forEach.call($('list').querySelectorAll('.zone.aim'), function (z) { z.classList.remove('aim'); }); }
+  $('list').addEventListener('dragstart', function (ev) {
+    var b = ev.target.closest && ev.target.closest('.pick');
+    if (!b) return;
+    dragged = b.getAttribute('data-id');
+    ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', dragged);
+  });
+  function over(ev) {
+    var z = zoneAt(ev);
+    unmark();
+    if (!z) return;
+    ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; z.classList.add('aim');
+  }
+  $('list').addEventListener('dragenter', over);
+  $('list').addEventListener('dragover', over);
+  $('list').addEventListener('dragend', function () { dragged = null; unmark(); });
+  $('list').addEventListener('drop', function (ev) {
+    var z = zoneAt(ev);
+    if (!z) return;
+    ev.preventDefault();
+    var p = S.data.pieces.filter(function (x) { return x.id === dragged; })[0], sec = S.data.sections.filter(function (x) { return x.id === z.getAttribute('data-sec'); })[0];
+    p.section = sec.id; S.sel = p.id; dragged = null;
+    render();
+    note('', 'Moved “' + (p.title || 'Untitled') + '” to ' + sec.name + '. Press Save to keep it there.');
+  });
 
   function field(f, v, sections) {
     var k = f[0], hint = f[3] ? '<small>' + f[3] + '</small>' : '', a = ' data-k="' + k + '"';
@@ -234,6 +271,7 @@ textarea.long { min-height: 22rem; }
     var input = f[2] === 'select' ? '<select' + a + '>' + sections.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === v ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>'
       : f[2] === 'short' ? '<textarea rows="2"' + a + '>' + esc(v) + '</textarea>'
       : f[2] === 'long' ? '<textarea class="long" spellcheck="true"' + a + '>' + esc(v) + '</textarea>'
+      : f[2] === 'tags' ? '<input type="text"' + a + ' value="' + esc((v || []).join(', ')) + '">'
       : '<input type="' + f[2] + '"' + a + ' value="' + esc(v) + '">';
     return '<label class="f"><span>' + f[1] + '</span>' + input + hint + '</label>' + (f[2] === 'long' ? HELP : '');
   }
@@ -243,9 +281,15 @@ textarea.long { min-height: 22rem; }
     if (!p) { $('form').innerHTML = '<p class="empty">No piece chosen. Add one on the left.</p>'; return; }
     FIELDS.forEach(function (f) { by[f[0]] = field(f, p[f[0]], S.data.sections); });
     $('form').innerHTML = by.title + '<p class="addr" id="addr"></p><div class="row">' + by.section + by.date + by.when + '</div>' + by.status + by.summary +
-      by.link + by.linkText + by.note + by.body + by.hidden + '<button type="button" class="quiet" id="del">Delete this piece</button>' +
+      by.link + by.linkText + by.note + by.tags + inUse(p) + by.body + by.hidden + '<button type="button" class="quiet" id="del">Delete this piece</button>' +
       (/substack\.com/.test(p.link || '') ? '<p class="addr" style="margin-top:.6rem">If this Substack post is deleted here, the Get Substack posts bookmark adds it again; to keep it off the site, tick the box above instead.</p>' : '');
     addr();
+  }
+  /* the tags other pieces carry, so that the same word is spelt the same way */
+  function inUse(p) {
+    var seen = {}, all = [];
+    S.data.pieces.forEach(function (x) { if (x !== p) (x.tags || []).forEach(function (t) { if (!seen[t.toLowerCase()]) { seen[t.toLowerCase()] = 1; all.push(t); } }); });
+    return all.length ? '<p class="addr">Tags on other pieces: ' + esc(all.join(', ')) + '</p>' : '';
   }
   function addr() { var p = current(); if (p && $('addr')) $('addr').textContent = 'Its page: ' + location.origin + location.pathname.replace(/admin\.html$/, '') + '?p=' + p.id; }
 
@@ -253,6 +297,11 @@ textarea.long { min-height: 22rem; }
     var k = ev.target.getAttribute('data-k'), p = current();
     if (!k || !p) return;
     var v = ev.target.type === 'checkbox' ? ev.target.checked : ev.target.value;
+    if (k === 'tags') {   /* kept as a list: trimmed, no blanks, the same word once */
+      var seen = {};
+      v = v.split(',').map(function (t) { return t.trim(); }).filter(function (t) { var key = t.toLowerCase(); return t && !seen[key] && (seen[key] = 1); });
+      if (!v.length) v = '';
+    }
     if (v === '' || v === false) delete p[k]; else p[k] = v;
     if (k === 'title' && S.fresh.indexOf(p) > -1) { p.id = freeId(slug(v), S.data.pieces, p); S.sel = p.id; addr(); }   /* the address follows the title until the first save */
     renderList(); sync();
