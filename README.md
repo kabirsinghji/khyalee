@@ -13,7 +13,8 @@ Live at https://kabirsinghji.github.io/khyalee/ and a sister site to https://kab
 - `graph.js` draws the graph: a dot for the contents page, each section and each piece, and a line wherever one links
   to another. A piece links to another piece by `[words](?p=its-id)` in its text. Beside a page it shows that page
   and the pages joined to it; the button above it opens the whole graph.
-- A piece can carry tags (`"tags": ["…"]`, typed in the admin page's Tags box). Each tag is a ring in the graph
+- A piece can carry tags (`"tags": ["…"]`, typed in the admin page's Tags box or picked from the buttons under it,
+  which show every tag in use). Each tag is a ring in the graph
   joined to its pieces, has a page of its own at `?t=the-tag` listing them, and is listed in the panel. The same
   word in any capitals is the same tag.
 - `admin.html` edits that file in the browser and saves it to this repository through the GitHub API.

@@ -227,8 +227,8 @@
       document.body.appendChild(over); document.documentElement.classList.add('held');
       var line = over.querySelector('.gsay'), big = KhyalGraph.mount(over.querySelector('.gr'), { roam: true, say: function (n) { line.textContent = n ? n.name : tip; } });
       over.querySelector('.gr').graph = big;
-      /* on a narrow screen the pieces' names wait until the picture is brought closer, or a page is pointed at */
-      big.set(G.pages.map(function (p) { return { id: p.id, name: p.name, href: p.href, here: p.id === here, open: p.kind === 'tag', named: !small || p.kind !== 'piece' || p.id === here }; }), G.links);
+      /* on a narrow screen the names of pieces and tags wait until the picture is brought closer, or one is pointed at */
+      big.set(G.pages.map(function (p) { return { id: p.id, name: p.name, href: p.href, here: p.id === here, open: p.kind === 'tag', named: !small || p.kind === 'home' || p.kind === 'sec' || p.id === here }; }), G.links);
       function key(ev) { if (ev.key === 'Escape') shut(); }
       function shut() { big.end(); over.remove(); document.documentElement.classList.remove('held'); document.removeEventListener('keydown', key); if (back && back.focus) back.focus(); }
       document.addEventListener('keydown', key);

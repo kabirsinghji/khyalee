@@ -48,6 +48,10 @@ button.quiet { border-color: var(--rule); }
 .zone .group { margin-top: 0; }
 .zone.aim { outline: 1px dashed var(--ink); outline-offset: 5px; }   /* where a dragged piece would land */
 .pick[draggable] { cursor: grab; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: -.4rem 0 1rem; font-family: var(--mono); font-size: .7rem; color: var(--soft); }
+.chips span { flex-basis: 100%; }
+.chip { padding: .2rem .55rem; border-color: var(--rule); font-size: .7rem; }
+.chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 #add { margin-top: 1.2rem; }
 .f { display: block; margin: 0 0 1rem; }
 .f > span { display: block; margin-bottom: .25rem; font-family: var(--mono); font-size: .74rem; color: var(--soft); }
@@ -281,15 +285,19 @@ textarea.long { min-height: 22rem; }
     if (!p) { $('form').innerHTML = '<p class="empty">No piece chosen. Add one on the left.</p>'; return; }
     FIELDS.forEach(function (f) { by[f[0]] = field(f, p[f[0]], S.data.sections); });
     $('form').innerHTML = by.title + '<p class="addr" id="addr"></p><div class="row">' + by.section + by.date + by.when + '</div>' + by.status + by.summary +
-      by.link + by.linkText + by.note + by.tags + inUse(p) + by.body + by.hidden + '<button type="button" class="quiet" id="del">Delete this piece</button>' +
+      by.link + by.linkText + by.note + by.tags + '<div id="chips">' + chips(p) + '</div>' + by.body + by.hidden + '<button type="button" class="quiet" id="del">Delete this piece</button>' +
       (/substack\.com/.test(p.link || '') ? '<p class="addr" style="margin-top:.6rem">If this Substack post is deleted here, the Get Substack posts bookmark adds it again; to keep it off the site, tick the box above instead.</p>' : '');
     addr();
   }
-  /* the tags other pieces carry, so that the same word is spelt the same way */
-  function inUse(p) {
-    var seen = {}, all = [];
-    S.data.pieces.forEach(function (x) { if (x !== p) (x.tags || []).forEach(function (t) { if (!seen[t.toLowerCase()]) { seen[t.toLowerCase()] = 1; all.push(t); } }); });
-    return all.length ? '<p class="addr">Tags on other pieces: ' + esc(all.join(', ')) + '</p>' : '';
+  /* Every tag in use, as buttons: pressing one puts it on this piece or takes it off, so a tag is typed once and picked after that. */
+  function chips(p) {
+    var mine = {}, seen = {}, all = [];
+    (p.tags || []).forEach(function (t) { mine[t.toLowerCase()] = 1; });
+    S.data.pieces.forEach(function (x) { (x.tags || []).forEach(function (t) { t = String(t).trim(); var k = t.toLowerCase(); if (t && !seen[k]) { seen[k] = 1; all.push(t); } }); });
+    all.sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
+    return all.length ? '<p class="chips"><span>Tags in use. Press one to put it on this piece or take it off.</span>' + all.map(function (t) {
+      return '<button type="button" class="chip" data-tag="' + esc(t) + '" aria-pressed="' + !!mine[t.toLowerCase()] + '">' + esc(t) + '</button>';
+    }).join('') + '</p>' : '';
   }
   function addr() { var p = current(); if (p && $('addr')) $('addr').textContent = 'Its page: ' + location.origin + location.pathname.replace(/admin\.html$/, '') + '?p=' + p.id; }
 
@@ -303,12 +311,21 @@ textarea.long { min-height: 22rem; }
       if (!v.length) v = '';
     }
     if (v === '' || v === false) delete p[k]; else p[k] = v;
+    if (k === 'tags') $('chips').innerHTML = chips(p);
     if (k === 'title' && S.fresh.indexOf(p) > -1) { p.id = freeId(slug(v), S.data.pieces, p); S.sel = p.id; addr(); }   /* the address follows the title until the first save */
     renderList(); sync();
   });
   $('form').addEventListener('click', function (ev) {
+    var chip = ev.target.closest('.chip'), p = current();
+    if (chip && p) {
+      var t = chip.getAttribute('data-tag'), rest = (p.tags || []).filter(function (x) { return x.toLowerCase() !== t.toLowerCase(); });
+      if (rest.length === (p.tags || []).length) rest.push(t);
+      if (rest.length) p.tags = rest; else delete p.tags;
+      $('form').querySelector('[data-k="tags"]').value = (p.tags || []).join(', ');
+      $('chips').innerHTML = chips(p); renderList(); sync();
+      return;
+    }
     if (ev.target.id !== 'del') return;
-    var p = current();
     if (!p || !confirm('Delete “' + (p.title || 'Untitled') + '”? This cannot be undone once you save.')) return;
     S.data.pieces.splice(S.data.pieces.indexOf(p), 1);
     S.sel = S.data.pieces[0] ? S.data.pieces[0].id : null;
