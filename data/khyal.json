@@ -3,7 +3,7 @@
     "title": "Khyal",
     "titlePa": "ਖ਼ਿਆਲ",
     "tagline": "History, philosophy, theology, and musings on the Sikh tradition and condition.",
-    "intro": "Khyal is where the Sikh side of my work is kept: what I read, what I write about it, what I play and what I teach. Each kind of work has a section below. The notes in the margin say where a piece comes from and where it leads.",
+    "intro": "A collection of thoughts",
     "author": "Kabir Singh",
     "authorUrl": "https://kabirsinghji.github.io/",
     "substack": "https://khyalee.substack.com/",
@@ -29,11 +29,11 @@
     },
     {
       "id": "music",
-      "name": "Kirtan and tabla"
+      "name": "Sangeet"
     },
     {
       "id": "teaching",
-      "name": "Teaching and seva"
+      "name": "Teaching"
     }
   ],
   "pieces": [
