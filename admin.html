@@ -24,6 +24,10 @@ body { font-size: 1.05rem; }
 .conn { color: var(--soft); }
 button, .btn { font: inherit; font-family: var(--mono); font-size: .78rem; padding: .4rem .8rem; border: 1px solid var(--ink); border-radius: 3px; background: none; color: var(--ink); cursor: pointer; }
 button:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+@media (prefers-reduced-motion: no-preference) {
+  button, .btn { transition: scale .16s var(--ease-out); }
+  :is(button, .btn):active:not(:disabled, .pick, .link, .r-pick, .sug button) { scale: .97; }   /* not rows of text */
+}
 button:disabled { border-color: var(--rule); color: var(--faint); cursor: default; }
 button.primary:not(:disabled) { background: var(--ink); color: var(--paper); }
 button.quiet { border-color: var(--rule); }

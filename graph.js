@@ -29,9 +29,9 @@
       ink = { ink: c('--ink', '#111'), soft: c('--soft', '#555'), rule: c('--rule', '#ddd'), paper: c('--paper', '#fff') };
     }
     function size() {
-      var r = box.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      W = r.width; H = r.height; ratio = window.devicePixelRatio || 1;
+      if (!box.offsetWidth || !box.offsetHeight) return;
+      W = box.offsetWidth; H = box.offsetHeight;   /* its own size, even while the full graph is still settling into place */
+      ratio = window.devicePixelRatio || 1;
       cv.width = Math.round(W * ratio); cv.height = Math.round(H * ratio);
       cv.style.width = W + 'px'; cv.style.height = H + 'px';
       warm(.4);

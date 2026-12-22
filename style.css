@@ -15,6 +15,7 @@
   --mono: "IBM Plex Mono", ui-monospace, monospace;
   --read: "EB Garamond 12", "Noto Serif Gurmukhi", Georgia, serif;
   --pa: "Noto Serif Gurmukhi", serif;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -43,7 +44,7 @@ a:hover { text-decoration-color: var(--ink); }
 .head .facts { margin: .6rem 0 0; font-family: var(--mono); font-size: .72rem; line-height: 1.7; color: var(--soft); }
 
 .text { position: relative; max-width: 40rem; }
-.text p { margin: 1rem 0 0; }
+.text p { margin: 1rem 0 0; text-wrap: pretty; }
 .text .lead { margin-top: 1.2rem; }
 .drop { float: left; margin: .32rem .2rem 0 0; font-size: 3.5rem; line-height: .8; }
 .lead::after { content: ""; display: block; clear: left; }
@@ -60,8 +61,10 @@ details { margin-top: 1.3rem; }
 summary { font-size: 1.2rem; font-variant-caps: small-caps; letter-spacing: .05em; }
 summary { cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
-summary::before { content: "▸"; display: inline-block; width: 1.1rem; font-size: .8rem; color: var(--faint); }
-details[open] > summary::before { content: "▾"; }
+summary::before { content: "▸"; display: inline-block; width: 1.1rem; font-size: .8rem; color: var(--faint); transform-origin: .3em 55%; }
+details[open] > summary::before { transform: rotate(90deg); }
+details::details-content { opacity: 0; }
+details[open]::details-content { opacity: 1; transition: opacity .2s ease; }   /* opens with a fade, closes at once */
 .n { margin-left: .5rem; font-family: var(--mono); font-size: .7rem; font-variant-caps: normal; letter-spacing: 0; color: var(--faint); }
 details > p, details > blockquote { margin-left: 1.1rem; }
 .list { list-style: none; margin: .3rem 0 0; padding: 0 0 0 1.1rem; }
@@ -88,6 +91,9 @@ sup { font-family: var(--mono); font-size: .62rem; line-height: 0; margin-left: 
 .held { overflow: hidden; }   /* the page behind the full graph stays where it is */
 .over { position: fixed; inset: 0; z-index: 20; display: flex; padding: clamp(.6rem, 3vw, 2.5rem); background: rgba(17, 17, 17, .45); }
 .over-in { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: .9rem 1.2rem .7rem; border: 1px solid var(--ink); background: var(--paper); }
+.over { transition: opacity .2s ease; }
+.over.going { opacity: 0; pointer-events: none; transition-duration: .15s; }
+@starting-style { .over { opacity: 0; } }
 .over-top { display: flex; align-items: baseline; gap: .2rem 1rem; flex-wrap: wrap; margin: 0; }
 .over-name { font-size: 1.5rem; font-variant-caps: small-caps; letter-spacing: .05em; }
 .over-x { margin-left: auto; }
@@ -134,5 +140,13 @@ sup { font-family: var(--mono); font-size: .62rem; line-height: 0; margin-left: 
   .head { text-align: left; }
   .head h1 { font-size: 2.1rem; }
   .head.piece h1 { font-size: 1.7rem; }
+}
+/* a button gives a little when pressed, the arrow of a section turns, the full graph settles into place */
+@media (prefers-reduced-motion: no-preference) {
+  .key, .gfull { transition: scale .16s var(--ease-out); }
+  .key:active, .gfull:active { scale: .97; }
+  summary::before { transition: transform .16s var(--ease-out); }
+  .over-in { transition: scale .2s var(--ease-out); }
+  @starting-style { .over-in { scale: .97; } }
 }
 @media print { .crumb, .foot, .preview, .side, .gwrap { display: none; } .sn { color: inherit; } }

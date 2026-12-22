@@ -208,8 +208,12 @@
       over.querySelector('.gr').graph = big;
       /* on a narrow screen the pieces' names wait until the picture is brought closer, or a page is pointed at */
       big.set(G.pages.map(function (p) { return { id: p.id, name: p.name, href: p.href, here: p.id === here, named: !small || p.kind !== 'piece' || p.id === here }; }), G.links);
-      function key(ev) { if (ev.key === 'Escape') shut(); }
-      function shut() { big.end(); over.remove(); document.documentElement.classList.remove('held'); document.removeEventListener('keydown', key); if (back && back.focus) back.focus(); }
+      function key(ev) { if (ev.key === 'Escape') shut(true); }
+      function shut(now) {   /* Escape closes at once; a click fades it out */
+        function gone() { big.end(); over.remove(); }
+        if (now) gone(); else { over.classList.add('going'); setTimeout(gone, 150); }
+        document.documentElement.classList.remove('held'); document.removeEventListener('keydown', key); if (back && back.focus) back.focus();
+      }
       document.addEventListener('keydown', key);
       over.addEventListener('click', function (ev) { if (ev.target === over || ev.target.closest('.over-x')) shut(); });
       over.querySelector('.over-x').focus();
