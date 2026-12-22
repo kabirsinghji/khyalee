@@ -58,14 +58,12 @@ The admin page's Drafting tab is a private place to think and write. Nothing in 
 Save changes to `data/drafts.json` in this repository, which the site never reads. The repository is public, though,
 so anyone who opens that file can read the drafts. `draft.js` and `draft.css` are the tab.
 
-- **Notes.** Short notes joined like Obsidian's: `[[Title of a note]]` links to that note (a new title makes the note),
-  `[[Title of a published piece]]` to a piece, and `[[Title|other words]]` shows other words. Typing `[[` or `@`
-  offers the titles and sources to pick from. Each note lists the notes that link to it, and the graph beside it shows
-  the note with everything joined to it, or everything at once.
-- **Articles.** Drag a note onto the article, or press Add: its words come in as a paragraph, grey until rewritten.
-  Paragraphs move up and down; `## Name` makes a heading. Under the paragraphs the article is shown as it reads, with
-  its notes and bibliography in the style picked above it.
-- **References.** The library. A DOI or ISBN fills in the details itself (from Crossref and Open Library); BibTeX or
+- **Loose thoughts.** Type one and press Enter; it waits in the pile until it is wanted, or for good.
+- **The page.** Drag thoughts onto it. Outline shows one point a line, to put in order; Draft opens a paragraph under
+  each point, and a place between two points for the sentence that connects them; Read shows the finished text with its
+  notes and bibliography. A point can be made a heading, or set aside in the pile with everything written in it.
+- **Citing.** Cite, or typing `@`, offers the sources.
+- **Sources.** The library. A DOI or ISBN fills in the details itself (from Crossref and Open Library); BibTeX or
   RIS from EndNote, Zotero or Google Scholar can be pasted or imported as a file, and the whole library downloads as
   BibTeX. Cite a source as `[@key]`, with a page as `[@key, 45]` or `[@key, p. 45]`, with words before it as
   `[see @key, chap. 2]`, several at once as `[@a; @b]`. `^[words]` is a footnote of one's own.

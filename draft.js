@@ -1,14 +1,17 @@
-/* Drafting, in Khyal's admin page. Notes that link to each other as in Obsidian, articles put together from them, a
-   library of sources with citation styles, and ways out: Word, Markdown, LaTeX, Substack, a page to print, or Khyal.
+/* Drafting, in Khyal's admin page. One page to write on and a pile of loose thoughts beside it. The page is an outline,
+   a draft or the finished text, whichever is asked for: a point is one line, its paragraph, and the sentence that
+   connects it to the point before. Then a library of sources with citation styles, and ways out: Word, Markdown, LaTeX,
+   Substack, a page to print, or Khyal.
 
    Everything is kept in data/drafts.json, which the admin page loads and saves beside data/khyal.json. The site never
    reads it, but anyone who opens that file directly can.
+     { articles: [{ id, title, page: [thought], loose: [thought] }], refs: [CSL-JSON], style }
+     a thought is { id, line, body, join, head }   join: the connecting sentence; head: its line is a heading in the text
 
-   In the text of a note or a paragraph:
-     [[A note]]  or  [[A note|shown as]]   links a note, or a published piece by its title
-     [@key]  [@key, p. 45]  [see @a, 12; @b]  cites sources from References (the same marks Pandoc uses)
+   In the text:
+     [@key]  [@key, p. 45]  [see @a, 12; @b]  cites sources from the library (the same marks Pandoc uses)
      ^[A note of your own.]   a footnote, which may cite sources too
-     *italic*  **bold**  [a link](https://…)  and a paragraph that starts with ## is a heading, with > a quotation
+     *italic*  **bold**  [a link](https://…)  and a paragraph that starts with > is a quotation
 
    Citations are set by citeproc-js (vendor/citeproc.js) from Citation Style Language styles (vendor/csl/).
 
@@ -17,7 +20,7 @@
    KhyalDraft.show() when the Drafting tab opens; KhyalDraft.reload() after data/drafts.json loads again. */
 (function () {
   'use strict';
-  var A, V = { view: 'notes', note: null, art: null, ref: null, graph: 'near', ex: 'substack', editing: false, was: null, ok: 0 };
+  var A, V = { view: 'write', mode: 'draft', art: null, ghost: null, ref: null, ex: 'substack', open: null, ask: null, past: null };
   var STYLES = [['chicago-notes-bibliography', 'Chicago, notes and bibliography'], ['chicago-author-date', 'Chicago, author-date'], ['apa', 'APA 7'],
     ['modern-language-association', 'MLA 9'], ['harvard-cite-them-right', 'Harvard'], ['nlm-citation-sequence', 'Vancouver']];
   var $ = function (id) { return document.getElementById(id); };
@@ -26,21 +29,27 @@
   function low(s) { return String(s == null ? '' : s).trim().toLowerCase(); }
   function uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function pieces() { var s = A.site(); return s ? s.pieces : []; }
-  function noteById(id) { return D().notes.filter(function (n) { return n.id === id; })[0] || null; }
-  function noteByTitle(t) { t = low(t); return D().notes.filter(function (n) { return low(n.title) === t; })[0] || null; }
   function pieceByTitle(t) { t = low(t); return pieces().filter(function (p) { return low(p.title) === t; })[0] || null; }
-  function art() { return D().articles.filter(function (a) { return a.id === V.art; })[0] || null; }
+  /* The piece being written. Until something is written in a new one it is a blank that is not kept. */
+  function blank() { return V.ghost = V.ghost || { id: uid('a'), title: '', page: [], loose: [] }; }
+  function art() { var l = D().articles; return l.filter(function (a) { return a.id === V.art; })[0] || (V.ghost || !l.length ? blank() : l[l.length - 1]); }
+  function texts(a) { return a.page.concat(a.loose).map(function (t) { return [t.join, t.body].join(' '); }).join(' '); }
+  function paras(a, all) {   /* the page as paragraphs, headings among them; with all, also a line for each point not written yet */
+    var out = [];
+    a.page.forEach(function (t) {
+      var line = t.line.trim(), body = String(t.body || '').trim();
+      if (t.head && line) out.push({ text: '## ' + line, id: t.id });
+      if (body) [String(t.join || '').trim(), body].filter(Boolean).join(' ').split(/\n\s*\n/).forEach(function (p) { out.push({ text: p, id: t.id }); });
+      else if (all && !t.head) out.push({ text: 'Not written yet: ' + line, id: t.id, gap: true });
+    });
+    return out;
+  }
   function refs() { var o = {}; D().refs.forEach(function (r) { o[r.id] = r; }); return o; }
-  function changed() { A.changed(); }
+  function changed() { var a = V.ghost; if (a && (a.title || a.page.length || a.loose.length)) { D().articles.push(a); V.art = a.id; V.ghost = null; } A.changed(); }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
 
   /* ------------------------------------------------------------------ marks in the text -- */
   function close(t, s) { var d = 0; for (var j = s; j < t.length; j++) { if (t[j] === '[') d++; else if (t[j] === ']' && !--d) return j; } return -1; }
-  function wikis(t) {   /* [[target]] and [[target|label]] */
-    var out = [], re = /\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]/g, m;
-    while ((m = re.exec(String(t || '')))) out.push({ to: m[1].trim(), label: (m[2] || m[1]).trim() });
-    return out;
-  }
   var LABELS = { p: 'page', pp: 'page', page: 'page', pages: 'page', chap: 'chapter', chapter: 'chapter', ch: 'chapter', sec: 'section', section: 'section',
     vol: 'volume', volume: 'volume', fol: 'folio', folio: 'folio', n: 'note', note: 'note', para: 'paragraph', l: 'line', line: 'line', fig: 'figure', col: 'column' };
   function cluster(inner) {   /* "see @a, p. 12; @b" → [{ id, prefix, locator, label }, …], or null when it is not a citation */
@@ -65,23 +74,16 @@
     while ((m = re.exec(String(t || '')))) (cluster(m[1]) || []).forEach(function (x) { if (keys.indexOf(x.id) < 0) keys.push(x.id); });
     return keys;
   }
-  function plainLinks(t) { return String(t || '').replace(/\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]/g, function (_, a, b) { return (b || a).trim(); }); }
   function family(r) { var a = (r.author || r.editor || [])[0]; return a ? a.family || a.literal || '' : (r.title || r.id).split(/[:.]/)[0]; }
   function year(r) { var d = r.issued && r.issued['date-parts'] && r.issued['date-parts'][0]; return d && d[0] ? String(d[0]) : (r.issued && r.issued.literal) || 'n.d.'; }
-  function short(cl) {   /* how a citation looks in a note while writing: Dhavan 2011, p. 45 */
-    var R = refs();
-    return cl.map(function (x) { var r = R[x.id]; return (x.prefix || '') + (r ? family(r) + ' ' + year(r) : '@' + x.id + '?') + (x.locator ? (x.label === 'page' ? ', p. ' : ', ' + x.label + ' ') + x.locator : '') + (x.suffix || ''); }).join('; ');
-  }
-
   /* *italic*, **bold** and [links](…) → pieces of text, each with how it is set */
   function tokens(md) {
-    var out = [], re = /(\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|\[\[[^\[\]\n]+\]\]|\[[^\[\]\n]+\]\((?:https?:|mailto:)[^)\s]+\))/g, last = 0, m;
+    var out = [], re = /(\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|\[[^\[\]\n]+\]\((?:https?:|mailto:)[^)\s]+\))/g, last = 0, m;
     md = String(md || '');
     while ((m = re.exec(md))) {
       if (m.index > last) out.push({ t: md.slice(last, m.index) });
       var s = m[0];
-      if (s.slice(0, 2) === '[[') out.push({ t: plainLinks(s) });
-      else if (s.slice(0, 2) === '**') out.push({ t: s.slice(2, -2), b: true });
+      if (s.slice(0, 2) === '**') out.push({ t: s.slice(2, -2), b: true });
       else if (s[0] === '*') out.push({ t: s.slice(1, -1), i: true });
       else { var k = s.indexOf(']('); out.push({ t: s.slice(1, k), href: s.slice(k + 2, -1) }); }
       last = re.lastIndex;
@@ -97,37 +99,11 @@
       return h;
     }).join('');
   }
-  function blocks(text) {   /* a paragraph or a note's block, with what kind of block it is */
+  function blocks(text) {   /* a paragraph, with what kind of block it is */
     var t = String(text || ''), kind = 'p';
     if (/^#{1,3}\s/.test(t)) { kind = 'h'; t = t.replace(/^#{1,3}\s+/, ''); }
     else if (/^>\s?/.test(t)) { kind = 'q'; t = t.replace(/^>\s?/gm, ''); }
     return { kind: kind, text: t };
-  }
-
-  /* a note, for reading: its links are links, its citations short */
-  function rich(t) {
-    var out = '', buf = '', i = 0;
-    function flush() { out += mdHtml(buf); buf = ''; }
-    while (i < t.length) {
-      if (t[i] === '[' && t[i + 1] === '[') {
-        var e = t.indexOf(']]', i), m = e > 0 && /^([^\[\]|\n]+)(?:\|([^\[\]\n]+))?$/.exec(t.slice(i + 2, e));
-        if (m) {
-          flush(); var to = m[1].trim(), there = noteByTitle(to) || pieceByTitle(to);
-          out += '<a href="#" class="wl' + (there ? '' : ' ghost') + '" data-to="' + esc(to) + '"' + (there ? '' : ' title="Not made yet: press to make it"') + '>' + esc((m[2] || m[1]).trim()) + '</a>';
-          i = e + 2; continue;
-        }
-      }
-      if (t[i] === '^' && t[i + 1] === '[') { var e1 = close(t, i + 1); if (e1 > 0) { flush(); out += '<span class="fni">' + rich(t.slice(i + 2, e1)) + '</span>'; i = e1 + 1; continue; } }
-      if (t[i] === '[') { var e2 = close(t, i), cl = e2 > 0 ? cluster(t.slice(i + 1, e2)) : null; if (cl) { flush(); out += '<span class="ct">' + esc(short(cl)) + '</span>'; i = e2 + 1; continue; } }
-      buf += t[i]; i++;
-    }
-    flush(); return out;
-  }
-  function readHtml(text) {
-    return String(text || '').split(/\n\s*\n/).filter(function (b) { return b.trim(); }).map(function (b) {
-      var x = blocks(b), inner = rich(x.text).replace(/\n/g, '<br>');
-      return x.kind === 'h' ? '<h3>' + inner + '</h3>' : x.kind === 'q' ? '<blockquote>' + inner + '</blockquote>' : '<p>' + inner + '</p>';
-    }).join('');
   }
 
   /* ------------------------------------------------------------------ the citation engine -- */
@@ -185,7 +161,6 @@
       function flush() { if (buf) parts.push({ md: buf }); buf = ''; }
       function mark(k) { buf = buf.replace(/\s+$/, ''); var p = /^[.,;:!?]+/.exec(t.slice(i)); if (p) { buf += p[0]; i += p[0].length; } flush(); parts.push({ fn: k }); }
       while (i < t.length) {
-        if (t[i] === '[' && t[i + 1] === '[') { var e = t.indexOf(']]', i); if (e > 0) { buf += t.slice(i, e + 2); i = e + 2; continue; } }
         if (top && t[i] === '^' && t[i + 1] === '[') {
           var e1 = close(t, i + 1);
           if (e1 > 0) { var k = ++n, inner = t.slice(i + 2, e1); i = e1 + 1; notes[k - 1] = scan(inner, false, k); mark(k); continue; }
@@ -222,9 +197,9 @@
     return { note: note, blocks: bl.map(function (b) { return { kind: b.kind, parts: fill(b.parts) }; }), notes: notes.map(noteOf), bib: bib, head: bibHead(id) };
   }
   function partsHtml(parts) { return parts.map(function (x) { return x.md != null ? mdHtml(x.md) : x.fn ? '<sup>' + x.fn + '</sup>' : x.html; }).join(''); }
-  function articleHtml(a, C, withTitle) {   /* the article as HTML, for the preview, Substack and the page to print */
+  function articleHtml(a, C, withTitle, from) {   /* the piece as HTML, for Read, Substack and the page to print; from: the paragraphs, so that Read can lead back to them */
     var h = withTitle ? '<h1>' + esc(a.title || 'Untitled') + '</h1>' : '';
-    C.blocks.forEach(function (b) { var in_ = partsHtml(b.parts); h += b.kind === 'h' ? '<h2>' + in_ + '</h2>' : b.kind === 'q' ? '<blockquote><p>' + in_ + '</p></blockquote>' : '<p>' + in_ + '</p>'; });
+    C.blocks.forEach(function (b, i) { var in_ = partsHtml(b.parts), at = from ? ' data-go="' + esc(from[i].id) + '"' + (from[i].gap ? ' class="gap"' : '') : ''; h += b.kind === 'h' ? '<h2' + at + '>' + in_ + '</h2>' : b.kind === 'q' ? '<blockquote' + at + '><p>' + in_ + '</p></blockquote>' : '<p' + at + '>' + in_ + '</p>'; });
     if (C.notes.length) h += '<h3>Notes</h3>' + C.notes.map(function (p, i) { return '<p class="fn">' + (i + 1) + '. ' + partsHtml(p) + '</p>'; }).join('');
     if (C.bib.length) h += '<h3>' + C.head + '</h3>' + C.bib.map(function (x) { return '<p class="bib">' + x + '</p>'; }).join('');
     return h;
@@ -237,33 +212,19 @@
   /* ------------------------------------------------------------------ the page -- */
   function markup() {
     A.el.innerHTML =
-      '<nav class="sub" aria-label="Drafting"><button type="button" data-dv="notes" aria-selected="true">Notes</button><button type="button" data-dv="articles" aria-selected="false">Articles</button><button type="button" data-dv="refs" aria-selected="false">References</button>' +
-      '<span class="sub-say">Kept in data/drafts.json: the site never shows it, but anyone who opens that file can read it.</span></nav>' +
-      /* notes */
-      '<div id="dv-notes" class="dn">' +
-        '<aside class="dn-side"><div class="dn-find"><label class="sr" for="n-find">Search notes</label><input type="text" id="n-find" placeholder="Search notes" autocomplete="off"><button type="button" id="n-new">New note</button></div>' +
-          '<p class="dn-h">Notes</p><div id="n-list"></div><p class="dn-h">Published on Khyal</p><div id="n-pieces"></div></aside>' +
-        '<div class="dn-main"><div id="n-none" class="empty">Press New note to start one.</div><div id="n-one">' +
-          '<p class="dn-meta" id="n-meta"></p><label class="sr" for="n-title">Title of the note</label><input type="text" id="n-title" class="dn-title" placeholder="Title" autocomplete="off">' +
-          '<div id="n-read" class="dn-read" title="Press to write"></div><label class="sr" for="n-body">The note</label><textarea id="n-body" class="dn-body" rows="14" spellcheck="true"></textarea>' +
-          '<p class="dn-hint"><button type="button" class="link" id="n-edit">Write</button> · Type [[ to link a note or a published piece · @ to cite a source · ^[ ] for a footnote of your own</p>' +
-          '<section class="dn-back"><h2 class="dn-h">Linked from</h2><div id="n-back"></div></section><button type="button" class="quiet" id="n-del">Delete this note</button></div></div>' +
-        '<aside class="dn-graph"><div class="dn-gtop"><h2 class="dn-h">Graph</h2><span class="seg"><button type="button" id="n-g-near" aria-pressed="true">This note</button><button type="button" id="n-g-all" aria-pressed="false">Everything</button></span></div>' +
-          '<div id="n-graph" class="dn-gr"></div><p class="dn-key"><span>● note</span><span>○ published piece</span><span>■ source</span><span id="n-gsay"></span></p><h2 class="dn-h">Used in</h2><div id="n-used"></div></aside>' +
-      '</div>' +
-      /* articles */
-      '<div id="dv-articles" class="da" hidden>' +
-        '<aside class="da-side"><h2 class="dn-h">Notes</h2><p class="da-help">Drag a note onto the article, or press Add. Its words come in as a first draft, in grey until you rewrite them; its links and sources come with it.</p><div id="a-notes"></div></aside>' +
-        '<div class="da-main"><div class="da-top"><label class="sr" for="a-pick">Article</label><select id="a-pick"></select><button type="button" id="a-new">New article</button><span class="grow"></span>' +
-          '<label class="sr" for="a-style">Citation style</label><select id="a-style"></select><button type="button" class="primary" id="a-export">Export</button></div>' +
-          '<div id="a-none" class="empty">No articles yet. Press New article.</div>' +
-          '<div id="a-body"><label class="sr" for="a-title">Title of the article</label><input type="text" id="a-title" class="da-title" placeholder="Title" autocomplete="off"><div id="a-paras"></div>' +
-            '<div id="a-drop" class="da-drop">Drop a note here to start a paragraph, or <button type="button" class="link" id="a-blank">write one</button>.</div>' +
-            '<section id="a-out" class="da-out" aria-live="polite"></section><button type="button" class="quiet" id="a-del">Delete this article</button></div>' +
-          '<div id="a-ex" class="da-ex" hidden><div class="da-exl"><p class="dn-h">Export the article</p><div id="ex-opts"></div><p class="da-help" id="ex-style"></p><button type="button" class="quiet" id="ex-back">Back to the article</button></div>' +
-            '<div class="da-exr"><div class="da-exbar"><span id="ex-what"></span><span id="ex-secbox" hidden><label for="ex-sec">Into the section</label> <select id="ex-sec"></select></span><button type="button" class="primary" id="ex-go"></button></div><p class="note" id="ex-note" role="status"></p><div id="ex-prev" class="da-prev"></div></div></div>' +
-        '</div>' +
-      '</div>' +
+      '<div class="w-bar"><label class="sr" for="w-pick">Piece</label><select id="w-pick"></select><button type="button" class="quiet" id="w-new">New piece</button>' +
+        '<span class="seg" id="w-modes" role="group" aria-label="How the page is shown"><button type="button" data-m="outline">Outline</button><button type="button" data-m="draft">Draft</button><button type="button" data-m="read">Read</button></span>' +
+        '<span class="grow"></span><button type="button" class="quiet" id="w-src">Sources</button><button type="button" class="quiet" id="w-exp">Export</button></div>' +
+      /* writing: the pile, and the page */
+      '<div id="dv-write" class="w">' +
+        '<aside id="w-tray"><h2>Loose thoughts</h2><label class="sr" for="w-add">A new thought</label><textarea id="w-add" rows="2" placeholder="What are you thinking? Enter keeps it."></textarea><div id="w-loose"></div></aside>' +
+        '<div id="w-main"><label class="sr" for="w-title">Title</label><textarea id="w-title" rows="1" placeholder="Title"></textarea>' +
+          '<p class="w-hint"><span id="w-hint"></span> <label class="sr" for="w-style">Citation style</label><select id="w-style"></select></p><div id="w-page"></div>' +
+          '<p class="w-foot"><span id="w-count"></span> <button type="button" class="link" id="w-del">Delete this piece</button></p>' +
+          '<p class="w-foot">Press Save changes above to keep your writing. It is stored in data/drafts.json: the site never shows it, but anyone who opens that file can read it.</p></div></div>' +
+      /* export */
+      '<div id="dv-export" class="da-ex" hidden><div class="da-exl"><p class="dn-h">Export the piece</p><div id="ex-opts"></div><p class="da-help"><label for="ex-style">Citation style</label> <select id="ex-style"></select></p></div>' +
+        '<div class="da-exr"><div class="da-exbar"><span id="ex-what"></span><span id="ex-secbox" hidden><label for="ex-sec">Into the section</label> <select id="ex-sec"></select></span><button type="button" class="primary" id="ex-go"></button></div><p class="note" id="ex-note" role="status"></p><div id="ex-prev" class="da-prev"></div></div></div>' +
       /* references */
       '<div id="dv-refs" class="drf" hidden>' +
         '<div class="drf-main"><div class="drf-add"><label class="sr" for="r-in">Add a source</label><textarea id="r-in" rows="2" placeholder="Paste a DOI, ISBN or link, or BibTeX or RIS from EndNote, Zotero or Google Scholar" spellcheck="false"></textarea><button type="button" class="primary" id="r-add">Add</button></div>' +
@@ -273,130 +234,124 @@
         '<aside class="drf-side"><h2 class="dn-h">Citation style</h2><div id="r-styles"></div>' +
           '<div class="drf-other"><label class="f"><span>Any other style, by its name in the Citation Style Language’s list</span><input type="text" id="r-other" placeholder="for example turabian-fullnote-bibliography" spellcheck="false"></label><button type="button" id="r-load">Use it</button></div>' +
           '<h3 class="dn-h" id="r-citeh">In a footnote</h3><p id="r-cite" class="drf-prev"></p><h3 class="dn-h" id="r-bibh">In the bibliography</h3><p id="r-bibl" class="drf-prev hang"></p>' +
-          '<p class="da-help">Pick a source on the left. Changing the style sets every footnote and bibliography in your articles anew.</p></aside>' +
+          '<p class="da-help">Pick a source on the left. Changing the style sets every footnote and bibliography in your writing anew.</p></aside>' +
       '</div>' +
-      '<div id="sug" class="sug" role="listbox" aria-label="Suggestions" hidden></div>';
+      '<div id="sug" class="sug" role="listbox" aria-label="Suggestions" hidden></div><div id="w-told" role="status" hidden></div>';
   }
 
   function view(v) {
-    V.view = v;
-    [].forEach.call(A.el.querySelectorAll('.sub [data-dv]'), function (b) { b.setAttribute('aria-selected', b.getAttribute('data-dv') === v); });
-    $('dv-notes').hidden = v !== 'notes'; $('dv-articles').hidden = v !== 'articles'; $('dv-refs').hidden = v !== 'refs';
-    hideSug(); draw();
+    V.view = v; hideSug();
+    $('dv-write').hidden = v !== 'write'; $('dv-export').hidden = v !== 'export'; $('dv-refs').hidden = v !== 'refs';
+    draw();
   }
   function draw() {
     if (!A.data()) return;
-    if (V.view === 'notes') drawNotes(); else if (V.view === 'articles') drawArticles(); else drawRefs();
+    drawBar();
+    if (V.view === 'write') drawWrite(); else if (V.view === 'export') drawExport(); else drawRefs();
+  }
+  function drawBar() {
+    var a = art(), list = D().articles, all = list.indexOf(a) < 0 ? list.concat([a]) : list;
+    $('w-pick').innerHTML = all.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x === a ? ' selected' : '') + '>' + esc(x.title || 'Untitled') + '</option>'; }).join('');
+    [].forEach.call($('w-modes').children, function (b) { b.setAttribute('aria-pressed', V.view === 'write' && b.getAttribute('data-m') === V.mode); });
+    $('w-src').setAttribute('aria-pressed', V.view === 'refs'); $('w-exp').setAttribute('aria-pressed', V.view === 'export');
   }
 
-  /* ------------------------------------------------------------------ notes -- */
-  function linkedFrom(n) {   /* notes whose text links to this one, each with the line where it does */
-    var t = low(n.title);
-    return t ? D().notes.filter(function (x) { return x !== n && wikis(x.body).some(function (w) { return low(w.to) === t; }); }) : [];
-  }
-  function usedIn(n) {
-    var t = low(n.title), out = [];
-    D().articles.forEach(function (a) { a.paras.forEach(function (p, i) { if ((p.from || []).indexOf(n.id) > -1 || (t && wikis(p.text).some(function (w) { return low(w.to) === t; }))) out.push([a, i]); }); });
-    return out;
-  }
-  function excerpt(text, title) {
-    var lines = String(text || '').split(/\n+/), t = low(title);
-    var l = lines.filter(function (x) { return wikis(x).some(function (w) { return low(w.to) === t; }); })[0] || lines[0] || '';
-    return l.length > 180 ? l.slice(0, 177) + '…' : l;
-  }
-  function openNote(id, write) {
-    V.note = id; var n = noteById(id);
-    V.editing = !!(write || (n && !String(n.body || '').trim()));
-    if (V.view !== 'notes') view('notes'); else drawNotes();
-    if (V.editing) $('n-body').focus();
-  }
-  function newNote(title) {
-    var n = { id: uid('n'), title: title || '', body: '' };
-    D().notes.push(n); changed(); openNote(n.id, true);
-    if (!title) $('n-title').focus();
-    return n;
-  }
-  function goTo(title) {   /* a [[link]] was pressed */
-    var n = noteByTitle(title), p = n ? null : pieceByTitle(title);
-    if (n) openNote(n.id); else if (p) A.openPiece(p.id); else newNote(title);
-  }
-  function drawNotes() {
-    var q = low($('n-find').value), list = D().notes.slice().sort(function (a, b) { return low(a.title) < low(b.title) ? -1 : 1; });
-    if (V.note && !noteById(V.note)) V.note = null;
-    if (!V.note && list.length) V.note = list[0].id;
-    var shown = list.filter(function (n) { return !q || low(n.title).indexOf(q) > -1 || low(n.body).indexOf(q) > -1; });
-    $('n-list').innerHTML = !list.length ? '<p class="empty">No notes yet. Press New note.</p>' : !shown.length ? '<p class="empty">No note has those words.</p>' : shown.map(function (n) {
-      var k = wikis(n.body).length + linkedFrom(n).length;
-      return '<button type="button" class="pick" data-note="' + esc(n.id) + '" aria-current="' + (n.id === V.note) + '">' + esc(n.title || 'Untitled') + '<small>' + plural(k, 'link') + '</small></button>';
+  /* ------------------------------------------------------------------ writing -- */
+  var HINT = { outline: 'One point a line. Enter starts the next. Drag to reorder, or drag a thought in from the pile.',
+    draft: 'Write each point out in full. Between two points, say how one leads to the next. For a page number, type it after the source: [@key, 45].',
+    read: 'As a reader would see it. Press a paragraph to go back and change it. Set in' };
+  var LINKS = ['But', 'So', 'Because of this,', 'For example,', 'In the same way,', 'To see why,'];
+  function field(t, f, cls, ph, label) { return '<textarea rows="1" class="' + cls + '" data-id="' + esc(t.id) + '" data-f="' + f + '" placeholder="' + esc(ph) + '" aria-label="' + esc(label) + '">' + esc(t[f]) + '</textarea>'; }
+  function press(a, t, say) { return '<button type="button" class="link" data-a="' + a + '" data-id="' + esc(t.id) + '">' + say + '</button>'; }
+  function drawWrite() {
+    var a = art(), m = V.mode, page = $('w-page');
+    if (document.activeElement !== $('w-title')) $('w-title').value = a.title;
+    $('w-hint').textContent = HINT[m]; $('w-style').hidden = m !== 'read'; styleSelect($('w-style'));
+    $('w-loose').innerHTML = a.loose.map(function (t) {
+      var on = V.open === t.id;
+      return '<div class="t" draggable="true" data-id="' + esc(t.id) + '">' + field(t, 'line', 'line', 'A thought', 'Thought') + (on ? field(t, 'body', 'more', 'Write as much as you like. It comes with the thought.', 'More of this thought') : t.body ? '<p class="w-more">' + esc(t.body.length > 90 ? t.body.slice(0, 88) + '…' : t.body) + '</p>' : '') +
+        '<div class="acts">' + press('place', t, 'Put on the page') + press('open', t, on ? 'Close' : 'Write more') + press('drop', t, 'Delete') + '</div></div>';
     }).join('');
-    $('n-pieces').innerHTML = pieces().map(function (p) { return '<button type="button" class="pick" data-piece="' + esc(p.id) + '">' + esc(p.title) + '</button>'; }).join('') || '<p class="empty">None yet.</p>';
-    var n = noteById(V.note);
-    $('n-none').hidden = !!n; $('n-one').hidden = !n;
-    if (!n) { graph(); return; }
-    if (document.activeElement !== $('n-title')) $('n-title').value = n.title;
-    if (document.activeElement !== $('n-body')) $('n-body').value = n.body;
-    $('n-body').hidden = !V.editing; $('n-read').hidden = V.editing; $('n-edit').textContent = V.editing ? 'Read' : 'Write';
-    if (!V.editing) $('n-read').innerHTML = readHtml(n.body) || '<p class="empty">Nothing written yet. Press here to write.</p>';
-    var back = linkedFrom(n), out = wikis(n.body), srcs = cited(n.body);
-    $('n-meta').textContent = 'Note · links to ' + out.length + ' · linked from ' + back.length + ' · cites ' + plural(srcs.length, 'source');
-    $('n-back').innerHTML = back.length ? back.map(function (x) { return '<div class="bl"><a href="#" data-note="' + esc(x.id) + '">' + esc(x.title || 'Untitled') + '</a><p>' + rich(excerpt(x.body, n.title)) + '</p></div>'; }).join('') : '<p class="empty">No note links here yet.</p>';
-    var used = usedIn(n);
-    $('n-used').innerHTML = used.length ? used.map(function (u) { return '<a href="#" class="used" data-art="' + esc(u[0].id) + '">' + esc(u[0].title || 'Untitled') + ', paragraph ' + (u[1] + 1) + '</a>'; }).join('') : '<p class="empty">In no article yet.</p>';
-    graph();
-  }
-
-  /* the graph beside a note: the note and what it touches, or everything */
-  var G = null;
-  function graph() {
-    if (!G || $('dv-notes').hidden) return;
-    var R = refs(), nodes = {}, links = [], here = noteById(V.note);
-    function add(id, name, shape) { if (!nodes[id]) nodes[id] = { id: id, name: name, shape: shape, named: true }; return id; }
-    function target(to) { var n = noteByTitle(to), p = n ? null : pieceByTitle(to); return n ? add('n:' + n.id, n.title) : p ? add('p:' + p.id, p.title, 'ring') : add('u:' + low(to), to + ' (not made yet)'); }
-    function from(n) {
-      var a = add('n:' + n.id, n.title || 'Untitled');
-      wikis(n.body).forEach(function (w) { links.push([a, target(w.to)]); });
-      cited(n.body).forEach(function (k) { if (R[k]) links.push([a, add('r:' + k, family(R[k]) + ' ' + year(R[k]), 'square')]); });
+    page.className = m;
+    if (m === 'read') drawRead(); else {
+      page.innerHTML = a.page.map(function (t, i) {
+        var join = m === 'draft' && i ? '<div class="join' + (t.join ? ' ok' : '') + '">' + (t.join || V.ask === t.id ? field(t, 'join', 'jt', 'How does the last point lead here?', 'Connecting sentence') +
+          (t.join ? '' : '<div class="chips">' + LINKS.map(function (l) { return '<button type="button" data-a="link" data-id="' + esc(t.id) + '" data-l="' + l + '">' + l + '</button>'; }).join('') + '</div>') : press('ask', t, 'Connect these two')) + '</div>' : '';
+        return join + '<div class="it' + (t.head ? ' head' : '') + '" data-id="' + esc(t.id) + '"><span class="grip" draggable="true" title="Drag to move" aria-hidden="true">⠿</span><div class="top">' + field(t, 'line', 'line', 'The point', 'Point ' + (i + 1)) +
+          '<span class="acts">' + (m === 'draft' ? press('cite', t, 'Cite') + press('note', t, 'Footnote') : '') + press('up', t, 'Up') + press('down', t, 'Down') + press('head', t, t.head ? 'Not a heading' : 'Heading') + press('aside', t, 'Set aside') + '</span></div>' +
+          (m === 'draft' ? field(t, 'body', 'body', 'Say it in full…', 'Paragraph ' + (i + 1)) : '') + '</div>';
+      }).join('') + '<div id="w-end">' + (a.page.length ? 'Drop a thought here, or ' : 'Start here: drop a thought, or ') + '<button type="button" class="link" data-a="add">' + (a.page.length ? 'add a point' : 'write your first point') + '</button>.</div>';
     }
-    if (V.graph === 'all') { D().notes.forEach(from); pieces().forEach(function (p) { add('p:' + p.id, p.title, 'ring'); }); }
-    else if (here) { from(here); linkedFrom(here).forEach(function (x) { links.push([add('n:' + x.id, x.title || 'Untitled'), 'n:' + here.id]); }); }
-    var seen = {}; links = links.filter(function (l) { var k = [l[0], l[1]].sort().join('|'); if (seen[k] || l[0] === l[1]) return false; seen[k] = 1; return true; });
-    G.set(Object.keys(nodes).map(function (k) { var x = nodes[k]; x.here = here && k === 'n:' + here.id; return x; }), links);
-    $('n-g-near').setAttribute('aria-pressed', V.graph !== 'all'); $('n-g-all').setAttribute('aria-pressed', V.graph === 'all');
+    [].forEach.call($('dv-write').querySelectorAll('textarea'), grow);
+    tally();
   }
-  function pick(node) {
-    var k = node.id.slice(2);
-    if (node.id[0] === 'n') openNote(k);
-    else if (node.id[0] === 'p') A.openPiece(k);
-    else if (node.id[0] === 'r') { V.ref = k; view('refs'); }
-    else newNote(node.name.replace(/ \(not made yet\)$/, ''));
-    return false;
+  function drawRead() {
+    var a = art(), id = styleId(), page = $('w-page'), list = paras(a, true);
+    if (!isReady(id)) { page.innerHTML = '<p class="empty">Loading the citation style…</p>'; ready(id).then(function () { if (V.view === 'write' && V.mode === 'read') drawRead(); }, function (e) { page.innerHTML = '<p class="note err">' + esc(e.message) + '</p>'; }); return; }
+    page.innerHTML = list.length ? '<div class="da-read">' + articleHtml(a, setCitations(list, id), false, list) + '</div>' : '<p class="empty">Nothing on the page yet.</p>';
+  }
+  function tally() {
+    var p = art().page, w = p.filter(function (t) { return t.body; }).length, j = p.slice(1).filter(function (t) { return t.join; }).length;
+    $('w-count').textContent = p.length ? w + ' of ' + plural(p.length, 'point') + ' written, ' + j + ' of ' + (p.length - 1) + ' connected.' : '';
+    $('w-del').hidden = D().articles.indexOf(art()) < 0;
+  }
+  function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px'; }
+  function spotIn(t, f) { return $('w-page').querySelector('textarea[data-id="' + t.id + '"][data-f="' + f + '"]'); }
+  function into(t, f) { var e = t && spotIn(t, f); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }
+  function thought(line) { return { id: uid('t'), line: line, body: '' }; }
+  function find(id) { var a = art(); return a.page.concat(a.loose).filter(function (t) { return t.id === id; })[0]; }
+  function move(t, to, at) {   /* a thought to a place on the page or in the pile, from wherever it is */
+    var a = art();
+    ['page', 'loose'].forEach(function (k) { a[k] = a[k].filter(function (x) { return x !== t; }); });
+    a[to].splice(at, 0, t);
+  }
+  var told = 0;
+  function remember() { V.past = JSON.stringify(art()); }
+  function tell(msg, undo) {
+    clearTimeout(told); $('w-told').innerHTML = esc(msg) + (undo ? '<button type="button" class="link" id="w-undo">Undo</button>' : ''); $('w-told').hidden = false;
+    told = setTimeout(function () { $('w-told').hidden = true; }, 7000);
+  }
+  function put(e, before, after) {   /* words into a field where the caret is */
+    e.setRangeText(before + after, e.selectionStart, e.selectionEnd, 'end');
+    e.setSelectionRange(e.selectionStart - after.length, e.selectionStart - after.length);
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function act(k, id, b) {
+    var a = art(), t = find(id), i = a.page.indexOf(t);
+    if (k === 'cite' || k === 'note') {
+      var e = document.activeElement; if (!e || e.getAttribute('data-id') !== id || e.getAttribute('data-f') !== 'body') { into(t, 'body'); e = spotIn(t, 'body'); }
+      if (k === 'note') return put(e, '^[', ']');
+      if (!D().refs.length) return tell('No sources yet. Press Sources to add one.');
+      return put(e, (/(^|[\s(\[])$/.test(e.value.slice(0, e.selectionStart)) ? '' : ' ') + '@', '');
+    }
+    if (k === 'open') { V.open = V.open === id ? null : id; drawWrite(); return; }
+    if (k === 'ask') { V.ask = id; drawWrite(); return into(t, 'join'); }
+    if (k === 'place' || k === 'aside' || k === 'drop') remember();
+    if (k === 'place') move(t, 'page', a.page.length);
+    else if (k === 'aside') move(t, 'loose', 0);
+    else if (k === 'drop') a.loose = a.loose.filter(function (x) { return x !== t; });
+    else if (k === 'up') move(t, 'page', Math.max(0, i - 1));
+    else if (k === 'down') move(t, 'page', i + 1);
+    else if (k === 'head') t.head = !t.head;
+    else if (k === 'link') t.join = b.getAttribute('data-l') + ' ';
+    else if (k === 'add') a.page.push(t = thought(''));
+    changed(); drawWrite();
+    if (k === 'link') into(t, 'join'); if (k === 'add') into(t, 'line');
+    if (k === 'place') tell('Added at the end of the page.', true); if (k === 'aside') tell('Set aside, with everything you wrote in it.', true); if (k === 'drop') tell('Thought deleted.', true);
   }
 
-  function rename(from, to) {   /* a note took a new title: the links to it follow */
-    if (!from || !to || low(from) === low(to)) return;
-    var re = new RegExp('\\[\\[\\s*' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*(\\||\\]\\])', 'gi');
-    D().notes.forEach(function (n) { n.body = String(n.body || '').replace(re, '[[' + to + '$1'); });
-    D().articles.forEach(function (a) { a.paras.forEach(function (p) { p.text = String(p.text || '').replace(re, '[[' + to + '$1'); }); });
-  }
-
-  /* ------------------------------------------------------------------ suggestions while typing -- */
-  var SUG = { box: null, items: [], at: 0, kind: null, start: 0, field: null, done: null };
+  /* ------------------------------------------------------------------ sources offered while typing @ -- */
+  var SUG = { box: null, items: [], at: 0, start: 0, field: null };
   function hideSug() { if (SUG.box) SUG.box.hidden = true; SUG.items = []; SUG.field = null; }
-  function suggest(field, done) {
-    var v = field.value, c = field.selectionStart, before = v.slice(0, c), m, q, items = [];
-    if ((m = /\[\[([^\[\]|\n]*)$/.exec(before))) {
-      q = low(m[1]); var self = V.view === 'notes' ? noteById(V.note) : null;
-      D().notes.forEach(function (n) { if (n !== self && n.title && low(n.title).indexOf(q) > -1) items.push({ say: n.title, put: '[[' + n.title + ']]', small: 'note' }); });
-      pieces().forEach(function (p) { if (low(p.title).indexOf(q) > -1) items.push({ say: p.title, put: '[[' + p.title + ']]', small: 'on Khyal' }); });
-      SUG.start = c - m[0].length;
-    } else if ((m = /(^|[\s(\[;])@([\w:.\-]*)$/.exec(before)) && D().refs.length) {
-      q = low(m[2]); var inside = m[1] === '[';
+  function suggest(field) {
+    var c = field.selectionStart, m = /(^|[\s(\[;])@([\w:.\-]*)$/.exec(field.value.slice(0, c)), items = [];
+    if (m) {
+      var q = low(m[2]), inside = /\[[^\]]*$/.test(field.value.slice(0, c)) && !/\^\[[^\[\]]*$/.test(field.value.slice(0, c));
       D().refs.forEach(function (r) { if (!q || low(r.id).indexOf(q) > -1 || low(family(r)).indexOf(q) > -1 || low(r.title).indexOf(q) > -1) items.push({ say: family(r) + ' ' + year(r), put: inside ? '@' + r.id : '[@' + r.id + ']', small: (r.title || '').slice(0, 60) }); });
       SUG.start = c - m[2].length - 1;
     }
-    items = items.slice(0, 8);
     if (!items.length) { hideSug(); return; }
-    SUG.items = items; SUG.at = 0; SUG.field = field; SUG.done = done;
+    SUG.items = items.slice(0, 8); SUG.at = 0; SUG.field = field;
     field.insertAdjacentElement('afterend', SUG.box);
     paintSug(); SUG.box.hidden = false;
   }
@@ -405,11 +360,8 @@
   }
   function takeSug(i) {
     var f = SUG.field, x = SUG.items[i]; if (!f || !x) return;
-    var v = f.value, c = f.selectionStart, after = v.slice(c);
-    if (x.put.slice(0, 2) === '[[' && after.slice(0, 2) === ']]') after = after.slice(2);
-    f.value = v.slice(0, SUG.start) + x.put + after;
-    var at = SUG.start + x.put.length; f.setSelectionRange(at, at);
-    var done = SUG.done; hideSug(); f.focus(); if (done) done();
+    f.setRangeText(x.put, SUG.start, f.selectionStart, 'end'); hideSug(); f.focus();
+    f.dispatchEvent(new Event('input', { bubbles: true }));
   }
   function sugKeys(ev) {
     if (!SUG.items.length || SUG.field !== ev.target || SUG.box.hidden) return;
@@ -418,73 +370,24 @@
     else if (ev.key === 'Escape') { ev.preventDefault(); hideSug(); }
   }
 
-  /* ------------------------------------------------------------------ articles -- */
-  function drawArticles() {
-    var list = D().articles;
-    if (V.art && !art()) V.art = null;
-    if (!V.art && list.length) V.art = list[0].id;
-    $('a-pick').innerHTML = list.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === V.art ? ' selected' : '') + '>' + esc(a.title || 'Untitled') + '</option>'; }).join('');
-    $('a-pick').hidden = !list.length;
-    styleSelect($('a-style'));
-    var a = art();
-    $('a-none').hidden = !!a; $('a-body').hidden = !a || !$('a-ex').hidden; $('a-export').disabled = !a;
-    $('dv-articles').classList.toggle('exporting', !!a && !$('a-ex').hidden);   /* exporting takes the notes column's room too */
-    var used = {};
-    if (a) a.paras.forEach(function (p, i) { (p.from || []).forEach(function (id) { (used[id] = used[id] || []).push('¶' + (i + 1)); }); });
-    $('a-notes').innerHTML = D().notes.length ? D().notes.slice().sort(function (x, y) { return low(x.title) < low(y.title) ? -1 : 1; }).map(function (n) {
-      return '<div class="an" draggable="true" data-note="' + esc(n.id) + '"><span class="an-t">' + esc(n.title || 'Untitled') + '</span><span class="an-u">' + (used[n.id] ? 'in ' + used[n.id].join(', ') : '') + '</span>' +
-        (a ? '<button type="button" class="an-add" aria-label="Add ' + esc(n.title || 'the note') + ' as the next paragraph">Add</button>' : '') + '</div>';
-    }).join('') : '<p class="empty">No notes yet. Write them under Notes.</p>';
-    if (!a) return;
-    if (document.activeElement !== $('a-title')) $('a-title').value = a.title;
-    var focus = document.activeElement && document.activeElement.closest && document.activeElement.closest('.para');
-    if (!focus) {
-      $('a-paras').innerHTML = a.paras.map(function (p, i) {
-        var from = (p.from || []).map(function (id) { var n = noteById(id); return n ? n.title || 'Untitled' : null; }).filter(Boolean);
-        return '<div class="para' + (p.draft ? ' draft' : '') + '" data-i="' + i + '"><span class="pn">¶' + (i + 1) + '</span><div class="pb"><textarea class="pt" rows="3" aria-label="Paragraph ' + (i + 1) + '">' + esc(p.text) + '</textarea>' +
-          '<div class="pf"><span class="from">' + (from.length ? 'From ' + esc(from.join(' · ')) : 'Written here') + '</span><span class="pact"><button type="button" class="p-up" aria-label="Move paragraph ' + (i + 1) + ' up"' + (i ? '' : ' disabled') + '>Up</button>' +
-          '<button type="button" class="p-down" aria-label="Move paragraph ' + (i + 1) + ' down"' + (i < a.paras.length - 1 ? '' : ' disabled') + '>Down</button><button type="button" class="p-rm" aria-label="Remove paragraph ' + (i + 1) + '">Remove</button></span></div></div></div>';
-      }).join('');
-      [].forEach.call($('a-paras').querySelectorAll('textarea'), grow);
-    }
-    preview();
-  }
-  function grow(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
-  var later = 0;
-  function preview() {
-    clearTimeout(later);
-    later = setTimeout(function () {
-      var a = art(), id = styleId(); if (!a || V.view !== 'articles') return;
-      if (!isReady(id)) { $('a-out').innerHTML = '<p class="empty">Loading the citation style…</p>'; ready(id).then(preview, function (e) { $('a-out').innerHTML = '<p class="note err">' + esc(e.message) + '</p>'; }); return; }
-      var C = setCitations(a.paras, id);
-      $('a-out').innerHTML = '<h2 class="dn-h">How it reads, in ' + esc(styleName(id)) + '</h2><div class="da-read">' + articleHtml(a, C, false) + '</div>';
-    }, 120);
-  }
-  function addNote(a, n, at) {   /* a note into the article: onto paragraph at, or as a new paragraph */
-    var words = String(n.body || '').trim(), p = at != null ? a.paras[at] : null;
-    if (p) { p.text = (p.text ? p.text.replace(/\s+$/, '') + (words ? ' ' : '') : '') + words; if ((p.from = p.from || []).indexOf(n.id) < 0) p.from.push(n.id); p.draft = true; }
-    else a.paras.push({ text: words, from: [n.id], draft: true });
-    changed(); drawArticles();
-  }
-  function newArticle() { var a = { id: uid('a'), title: '', paras: [] }; D().articles.push(a); V.art = a.id; $('a-ex').hidden = true; changed(); drawArticles(); $('a-title').focus(); }
   function styleSelect(sel) {
     var id = styleId(), opts = STYLES.slice();
     if (!builtIn(id)) opts.push([id, styleName(id)]);
     sel.innerHTML = opts.map(function (s) { return '<option value="' + esc(s[0]) + '"' + (s[0] === id ? ' selected' : '') + '>' + esc(s[1]) + '</option>'; }).join('');
   }
-  function setStyle(id) { D().style = id; changed(); drawRefs(); if (V.view === 'articles') drawArticles(); }
+  function setStyle(id) { D().style = id; changed(); draw(); }
 
   /* ------------------------------------------------------------------ export -- */
-  var EX = [['substack', 'Substack', 'Copies the article, formatted, with its notes. Open a new Substack post and paste.', 'Copy for Substack'],
+  var EX = [['substack', 'Substack', 'Copies the piece, formatted, with its notes. Open a new Substack post and paste.', 'Copy for Substack'],
     ['word', 'Word document', 'Real Word footnotes and a bibliography, in EB Garamond.', 'Download .docx'],
-    ['pdf', 'PDF', 'Opens the article as a page to print or save as PDF, with the notes at the end.', 'Open the page to print'],
+    ['pdf', 'PDF', 'Opens the piece as a page to print or save as PDF, with the notes at the end.', 'Open the page to print'],
     ['md', 'Markdown and BibTeX', 'Plain text with [@key] citations, a .bib of the sources and the style: for Obsidian, Pandoc or Zotero.', 'Download .zip'],
     ['tex', 'LaTeX and BibTeX', 'For Overleaf: \\autocite and a .bib of the sources you cited.', 'Download .zip'],
-    ['khyal', 'Publish on Khyal', 'Becomes a piece in the section you pick, with its footnotes and bibliography. The notes behind it stay here.', 'Publish']];
+    ['khyal', 'Publish on Khyal', 'Becomes a piece in the section you pick, with its footnotes and bibliography. Your outline and loose thoughts stay here.', 'Publish']];
   function drawExport() {
-    var a = art(); if (!a) return;
+    var a = art();
     $('ex-opts').innerHTML = EX.map(function (x) { return '<button type="button" class="ex" data-ex="' + x[0] + '" aria-pressed="' + (x[0] === V.ex) + '"><span>' + x[1] + '</span><small>' + esc(x[2]) + '</small></button>'; }).join('');
-    $('ex-style').textContent = 'Citations in ' + styleName(styleId()) + '. Change the style above.';
+    styleSelect($('ex-style'));
     var x = EX.filter(function (e) { return e[0] === V.ex; })[0];
     $('ex-go').textContent = x[3]; $('ex-note').textContent = ''; $('ex-secbox').hidden = V.ex !== 'khyal';
     $('ex-what').textContent = { substack: 'What lands in the Substack editor when you paste', word: 'The Word document, as it will read', pdf: 'The page to print', md: 'The Markdown file', tex: 'The LaTeX file', khyal: 'The piece, as the site will hold it' }[V.ex];
@@ -493,20 +396,20 @@
       $('ex-sec').innerHTML = s.sections.map(function (c) { return '<option value="' + esc(c.id) + '"' + ((old ? old.section === c.id : c.id === 'essays') ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('');
     }
     var id = styleId();
-    if (!isReady(id)) { $('ex-prev').innerHTML = '<p class="empty">Loading the citation style…</p>'; ready(id).then(drawExport); return; }
-    var C = setCitations(a.paras, id);
+    if (!isReady(id)) { $('ex-prev').innerHTML = '<p class="empty">Loading the citation style…</p>'; ready(id).then(function () { if (V.view === 'export') drawExport(); }, function (e) { say(e.message, 'err'); }); return; }
+    var C = setCitations(paras(a), id);
     if (V.ex === 'md') $('ex-prev').innerHTML = '<pre>' + esc(pandoc(a)) + '</pre>';
     else if (V.ex === 'tex') $('ex-prev').innerHTML = '<pre>' + esc(latex(a)) + '</pre>';
-    else if (V.ex === 'khyal') { var old2 = pieceByTitle(a.title); $('ex-prev').innerHTML = '<p class="da-help">' + (old2 ? 'Khyal already has a piece called “' + esc(old2.title) + '”. Publishing puts this article in place of its text and keeps the rest of it (summary, tags, link).' : 'A new piece, with this title.') + ' Then press Save to put it on the site.</p><pre>' + esc(khyalText(C)) + '</pre>'; }
+    else if (V.ex === 'khyal') { var old2 = pieceByTitle(a.title); $('ex-prev').innerHTML = '<p class="da-help">' + (old2 ? 'Khyal already has a piece called “' + esc(old2.title) + '”. Publishing puts this in place of its text and keeps the rest of it (summary, tags, link).' : 'A new piece, with this title.') + ' Then press Save to put it on the site.</p><pre>' + esc(khyalText(C)) + '</pre>'; }
     else $('ex-prev').innerHTML = '<div class="da-read' + (V.ex === 'substack' ? '' : ' page') + '">' + articleHtml(a, C, true) + '</div>';
   }
   function fileName(t, ext) { return (String(t || '').replace(/[^\p{L}\p{N} ._-]+/gu, '').replace(/\s+/g, ' ').trim() || 'Untitled') + ext; }
   function fileSlug(t) { return A.slug(t || 'article'); }
   function download(name, blob) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
   function go() {
-    var a = art(), id = styleId(); if (!a) return;
+    var a = art(), id = styleId();
     ready(id).then(function () {
-      var C = setCitations(a.paras, id);
+      var C = setCitations(paras(a), id);
       if (V.ex === 'word') { download(fileName(a.title, '.docx'), docx(a, C)); say('The Word document is downloading.'); }
       else if (V.ex === 'md') { var s = fileSlug(a.title); download(fileName(a.title, '.zip'), zip([{ name: s + '.md', data: pandoc(a) }, { name: s + '.bib', data: bibtex(keysOf(a)) }, { name: id + '.csl', data: ENG.xml[id] }])); say('The Markdown file, its .bib and the style are downloading as one .zip.'); }
       else if (V.ex === 'tex') { var s2 = fileSlug(a.title); download(fileName(a.title, '.zip'), zip([{ name: s2 + '.tex', data: latex(a) }, { name: s2 + '.bib', data: bibtex(keysOf(a)) }])); say('The LaTeX file and its .bib are downloading as one .zip. In Overleaf: New project, Upload project, and pick the .zip.'); }
@@ -520,7 +423,7 @@
     }, function (e) { say(e.message, 'err'); });
   }
   function say(t, kind) { $('ex-note').className = 'note' + (kind === 'err' ? ' err' : ''); $('ex-note').textContent = t; }
-  function keysOf(a) { var k = []; a.paras.forEach(function (p) { cited(p.text).forEach(function (x) { if (k.indexOf(x) < 0) k.push(x); }); }); return k; }
+  function keysOf(a) { var k = []; paras(a).forEach(function (p) { cited(p.text).forEach(function (x) { if (k.indexOf(x) < 0) k.push(x); }); }); return k; }
 
   function printPage(a, C) {
     var w = window.open('', '_blank'); if (!w) { say('The browser stopped the new window. Allow pop-ups for this page and press again.', 'err'); return; }
@@ -535,24 +438,24 @@
     (w.document.fonts ? w.document.fonts.ready : Promise.resolve()).then(function () { w.focus(); w.print(); });
     say('The page to print opened in a new tab. Pick “Save as PDF” as the printer to keep it as a PDF.');
   }
-  function khyalText(C) {   /* the article in the site's Markdown: footnotes as [^n], the bibliography at the end */
-    function md(parts) { return parts.map(function (x) { return x.md != null ? plainLinks(x.md) : x.fn ? '[^' + x.fn + ']' : htmlMd(x.html); }).join(''); }
+  function khyalText(C) {   /* the piece in the site's Markdown: footnotes as [^n], the bibliography at the end */
+    function md(parts) { return parts.map(function (x) { return x.md != null ? x.md : x.fn ? '[^' + x.fn + ']' : htmlMd(x.html); }).join(''); }
     var out = C.blocks.map(function (b) { var t = md(b.parts); return b.kind === 'h' ? '## ' + t : b.kind === 'q' ? '> ' + t : t; });
     if (C.bib.length) out.push('## ' + C.head, C.bib.map(htmlMd).join('\n\n'));
     if (C.notes.length) out.push(C.notes.map(function (p, i) { return '[^' + (i + 1) + ']: ' + md(p); }).join('\n'));
     return out.join('\n\n');
   }
   function publish(a, C) {
-    if (!String(a.title || '').trim()) { say('Give the article a title first.', 'err'); return; }
+    if (!String(a.title || '').trim()) { say('Give the piece a title first.', 'err'); return; }
     var s = A.site(), p = pieceByTitle(a.title), sec = $('ex-sec').value;
     if (!p) { p = { id: A.freeId(A.slug(a.title), s.pieces), section: sec, title: a.title.trim(), date: new Date().toISOString().slice(0, 10) }; s.pieces.unshift(p); }
     p.section = sec; p.body = khyalText(C);
     changed(); A.openPiece(p.id);
-    A.note('', 'The article is now the piece “' + p.title + '”. Look it over, then press Save to put it on the site.');
+    A.note('', 'Your writing is now the piece “' + p.title + '”. Look it over, then press Save to put it on the site.');
   }
   function pandoc(a) {   /* Markdown that Pandoc reads as it is: citations and ^[notes] stay as written */
     return '---\ntitle: "' + String(a.title || 'Untitled').replace(/"/g, '\\"') + '"\nbibliography: ' + fileSlug(a.title) + '.bib\ncsl: ' + styleId() + '.csl\n---\n\n' +
-      a.paras.map(function (p) { return plainLinks(p.text).trim(); }).filter(Boolean).join('\n\n') + '\n';
+      paras(a).map(function (p) { return p.text; }).join('\n\n') + '\n';
   }
   function tex(s) { return String(s).replace(/[\\{}&%$#_~^]/g, function (c) { return { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '&': '\\&', '%': '\\%', '$': '\\$', '#': '\\#', '_': '\\_', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' }[c]; }); }
   function latex(a) {
@@ -567,14 +470,13 @@
       var out = '', buf = '', i = 0;
       function flush() { out += tokens(buf).map(function (x) { var h = tex(x.t); if (x.i) h = '\\emph{' + h + '}'; if (x.b) h = '\\textbf{' + h + '}'; if (x.href) h = '\\href{' + x.href.replace(/[%#\\]/g, '\\$&') + '}{' + h + '}'; return h; }).join(''); buf = ''; }
       while (i < t.length) {
-        if (t[i] === '[' && t[i + 1] === '[') { var e = t.indexOf(']]', i); if (e > 0) { buf += t.slice(i, e + 2); i = e + 2; continue; } }
         if (top && t[i] === '^' && t[i + 1] === '[') { var e1 = close(t, i + 1); if (e1 > 0) { flush(); out = out.replace(/\s+$/, '') + '\\footnote{' + line(t.slice(i + 2, e1), false) + '}'; i = e1 + 1; continue; } }
         if (t[i] === '[') { var e2 = close(t, i), cl = e2 > 0 ? cluster(t.slice(i + 1, e2)) : null; if (cl) { flush(); out = out.replace(/\s+$/, '') + (format(id) === 'note' && top ? '' : ' ') + cite(cl); i = e2 + 1; continue; } }
         buf += t[i]; i++;
       }
       flush(); return out;
     }
-    var body = a.paras.map(function (p) { var b = blocks(p.text), t = line(b.text, true); return b.kind === 'h' ? '\\section*{' + t + '}' : b.kind === 'q' ? '\\begin{quote}\n' + t + '\n\\end{quote}' : t; }).filter(Boolean).join('\n\n');
+    var body = paras(a).map(function (p) { var b = blocks(p.text), t = line(b.text, true); return b.kind === 'h' ? '\\section*{' + t + '}' : b.kind === 'q' ? '\\begin{quote}\n' + t + '\n\\end{quote}' : t; }).filter(Boolean).join('\n\n');
     return '% ' + (a.title || 'Untitled') + '\n% From Khyal. Overleaf runs LaTeX, Biber and LaTeX again by itself; elsewhere run them in that order.\n' +
       '\\documentclass[12pt]{article}\n\\usepackage{ebgaramond}\n\\usepackage{csquotes}\n\\usepackage' + pkg + '\n\\usepackage{hyperref}\n\\addbibresource{' + fileSlug(a.title) + '.bib}\n' +
       '\\title{' + tex(a.title || 'Untitled') + '}\n\\author{}\n\\date{}\n\n\\begin{document}\n\\maketitle\n\n' + body + '\n\n\\printbibliography\n\\end{document}\n';
@@ -805,13 +707,13 @@
       return '@' + (TYPE[r.type] || 'misc') + '{' + k + ',\n' + f.join(',\n') + '\n}';
     }).join('\n\n') + '\n';
   }
-  var FORM = [['type', 'Kind', 'select'], ['id', 'Key, as you cite it', 'text', 'Cite it as @key. Changing it changes it in your notes and articles too.'], ['author', 'Authors', 'names', 'One a line: Family, Given'], ['title', 'Title', 'text'],
+  var FORM = [['type', 'Kind', 'select'], ['id', 'Key, as you cite it', 'text', 'Cite it as @key. Changing it changes it in your writing too.'], ['author', 'Authors', 'names', 'One a line: Family, Given'], ['title', 'Title', 'text'],
     ['container-title', 'In (journal, book or site)', 'text'], ['editor', 'Editors', 'names', 'One a line: Family, Given'], ['publisher', 'Publisher', 'text'], ['publisher-place', 'Place', 'text'],
     ['issued', 'Year (or year-month-day)', 'text'], ['volume', 'Volume', 'text'], ['issue', 'Issue', 'text'], ['page', 'Pages', 'text'], ['edition', 'Edition', 'text'], ['DOI', 'DOI', 'text'], ['ISBN', 'ISBN', 'text'], ['URL', 'Link', 'text']];
   var KINDS = [['book', 'Book'], ['article-journal', 'Journal article'], ['chapter', 'Chapter in a book'], ['thesis', 'Thesis'], ['report', 'Report'], ['paper-conference', 'Conference paper'], ['webpage', 'Web page'], ['manuscript', 'Manuscript'], ['article-newspaper', 'Newspaper article'], ['article-magazine', 'Magazine article'], ['article', 'Other']];
   function citedIn(k) {
-    var n = D().notes.filter(function (x) { return cited(x.body).indexOf(k) > -1; }).length, a = D().articles.filter(function (x) { return x.paras.some(function (p) { return cited(p.text).indexOf(k) > -1; }); }).length;
-    return [a ? plural(a, 'article') : '', n ? plural(n, 'note') : ''].filter(Boolean).join(', ') || 'not yet';
+    var a = D().articles.filter(function (x) { return cited(texts(x)).indexOf(k) > -1; }).length;
+    return a ? plural(a, 'piece') : 'not yet';
   }
   function drawStyles() {   /* in place where it can be: a button redrawn under the pointer loses its click */
     var id = styleId(), list = STYLES.concat(builtIn(id) ? [] : [[id, styleName(id)]]), box = $('r-styles');
@@ -852,8 +754,7 @@
   }
   function rekey(from, to) {   /* a source took a new key: the citations follow */
     var re = new RegExp('(^|[\\s\\[;-])@' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w:.\\-]*[\\w])', 'g');
-    D().notes.forEach(function (n) { n.body = String(n.body || '').replace(re, '$1@' + to); });
-    D().articles.forEach(function (a) { a.paras.forEach(function (p) { p.text = String(p.text || '').replace(re, '$1@' + to); }); });
+    D().articles.forEach(function (a) { a.page.concat(a.loose).forEach(function (t) { ['body', 'join'].forEach(function (f) { if (t[f]) t[f] = t[f].replace(re, '$1@' + to); }); }); });
   }
 
   /* ------------------------------------------------------------------ wiring -- */
@@ -861,71 +762,71 @@
     SUG.box = $('sug');
     SUG.box.addEventListener('mousedown', function (ev) { ev.preventDefault(); });   /* keep the caret where it is */
     SUG.box.addEventListener('click', function (ev) { var b = ev.target.closest('.sug-i'); if (b) takeSug(+b.getAttribute('data-i')); });
-    A.el.querySelector('.sub').addEventListener('click', function (ev) { var b = ev.target.closest('[data-dv]'); if (b) view(b.getAttribute('data-dv')); });
-    /* notes */
-    $('n-new').onclick = function () { newNote(''); };
-    $('n-find').addEventListener('input', drawNotes);
-    $('n-list').addEventListener('click', function (ev) { var b = ev.target.closest('[data-note]'); if (b) openNote(b.getAttribute('data-note')); });
-    $('n-pieces').addEventListener('click', function (ev) { var b = ev.target.closest('[data-piece]'); if (b) A.openPiece(b.getAttribute('data-piece')); });
-    $('n-title').addEventListener('focus', function () { var n = noteById(V.note); V.was = n ? n.title : null; });
-    $('n-title').addEventListener('input', function () { var n = noteById(V.note); if (!n) return; n.title = this.value; changed(); drawNotes(); });
-    $('n-title').addEventListener('change', function () { var n = noteById(V.note); if (!n) return; rename(V.was, n.title.trim()); n.title = n.title.trim(); V.was = n.title; changed(); drawNotes(); });
-    $('n-body').addEventListener('input', function () { var n = noteById(V.note); if (!n) return; n.body = this.value; changed(); suggest(this, function () { n.body = $('n-body').value; changed(); drawNotes(); }); later2(); });
-    $('n-body').addEventListener('keydown', sugKeys);
-    $('n-body').addEventListener('blur', function () { setTimeout(function () { if (document.activeElement === $('n-body')) return; hideSug(); var n = noteById(V.note); if (n && String(n.body || '').trim()) { V.editing = false; drawNotes(); } }, 0); });
-    $('n-read').addEventListener('click', function (ev) {
-      var a = ev.target.closest('a.wl');
-      if (a) { ev.preventDefault(); goTo(a.getAttribute('data-to')); return; }
-      if (ev.target.closest('a')) return;
-      V.editing = true; drawNotes(); var t = $('n-body'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+    /* writing */
+    $('w-pick').onchange = function () { V.art = this.value; V.open = null; view(V.view === 'refs' ? 'write' : V.view); };
+    $('w-new').onclick = function () { V.ghost = null; V.art = null; V.open = null; blank(); V.art = V.ghost.id; view('write'); if (V.mode === 'read') { V.mode = 'draft'; draw(); } $('w-title').focus(); };
+    $('w-modes').addEventListener('click', function (ev) { var b = ev.target.closest('[data-m]'); if (b) { V.mode = b.getAttribute('data-m'); view('write'); } });
+    $('w-src').onclick = function () { view(V.view === 'refs' ? 'write' : 'refs'); };
+    $('w-exp').onclick = function () { view(V.view === 'export' ? 'write' : 'export'); };
+    $('w-style').onchange = $('ex-style').onchange = function () { setStyle(this.value); };
+    $('w-del').onclick = function () { var a = art(); if (!confirm('Delete “' + (a.title || 'Untitled') + '” and its loose thoughts?')) return; D().articles = D().articles.filter(function (x) { return x !== a; }); V.art = V.ghost = null; changed(); draw(); };
+    $('w-told').addEventListener('click', function (ev) { if (ev.target.id !== 'w-undo') return; var a = art(), was = JSON.parse(V.past); a.page = was.page; a.loose = was.loose; $('w-told').hidden = true; changed(); drawWrite(); });
+    var W = $('dv-write');
+    W.addEventListener('mousedown', function (ev) { if (ev.target.closest('[data-a="cite"], [data-a="note"]')) ev.preventDefault(); });   /* keep the caret where it is */
+    W.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-a]'), g = ev.target.closest('[data-go]');
+      if (b) act(b.getAttribute('data-a'), b.getAttribute('data-id'), b);
+      else if (g && !ev.target.closest('a')) { V.mode = 'draft'; draw(); into(find(g.getAttribute('data-go')), 'body'); }
     });
-    $('n-edit').onclick = function () { V.editing = !V.editing; drawNotes(); if (V.editing) $('n-body').focus(); };
-    $('n-back').addEventListener('click', function (ev) { var a = ev.target.closest('a[data-note]'); if (a) { ev.preventDefault(); openNote(a.getAttribute('data-note')); return; } var w = ev.target.closest('a.wl'); if (w) { ev.preventDefault(); goTo(w.getAttribute('data-to')); } });
-    $('n-used').addEventListener('click', function (ev) { var a = ev.target.closest('[data-art]'); if (a) { ev.preventDefault(); V.art = a.getAttribute('data-art'); $('a-ex').hidden = true; view('articles'); } });
-    $('n-del').onclick = function () { var n = noteById(V.note); if (!n || !confirm('Delete the note “' + (n.title || 'Untitled') + '”? Links to it stay, as links to a note not made yet.')) return; D().notes = D().notes.filter(function (x) { return x !== n; }); V.note = null; changed(); drawNotes(); };
-    $('n-g-near').onclick = function () { V.graph = 'near'; graph(); };
-    $('n-g-all').onclick = function () { V.graph = 'all'; graph(); };
-    G = window.KhyalGraph.mount($('n-graph'), { roam: true, say: function (n) { $('n-gsay').textContent = n ? n.name : ''; }, pick: pick });
-    $('n-graph').graph = G;
-    /* articles */
-    $('a-new').onclick = newArticle;
-    $('a-pick').onchange = function () { V.art = this.value; drawArticles(); };
-    $('a-title').addEventListener('input', function () { var a = art(); if (!a) return; a.title = this.value; changed(); var o = $('a-pick').querySelector('option[value="' + V.art + '"]'); if (o) o.textContent = a.title || 'Untitled'; });
-    $('a-style').onchange = function () { setStyle(this.value); };
-    $('a-blank').onclick = function () { var a = art(); if (!a) return; a.paras.push({ text: '', from: [] }); changed(); drawArticles(); var t = $('a-paras').querySelectorAll('textarea'); if (t.length) t[t.length - 1].focus(); };
-    $('a-del').onclick = function () { var a = art(); if (!a || !confirm('Delete the article “' + (a.title || 'Untitled') + '”? Its notes stay.')) return; D().articles = D().articles.filter(function (x) { return x !== a; }); V.art = null; changed(); drawArticles(); };
-    $('a-notes').addEventListener('click', function (ev) { var b = ev.target.closest('.an-add'), a = art(); if (b && a) addNote(a, noteById(b.closest('[data-note]').getAttribute('data-note'))); });
-    $('a-paras').addEventListener('input', function (ev) {
-      var t = ev.target; if (!t.classList.contains('pt')) return;
-      var a = art(), box = t.closest('.para'), p = a && a.paras[+box.getAttribute('data-i')]; if (!p) return;
-      p.text = t.value; if (p.draft) { delete p.draft; box.classList.remove('draft'); }
-      grow(t); changed(); preview();
-      suggest(t, function () { p.text = t.value; changed(); preview(); });
+    W.addEventListener('input', function (ev) {
+      var e = ev.target, f = e.getAttribute('data-f'); if (e.tagName !== 'TEXTAREA') return;
+      grow(e);
+      if (e.id === 'w-title') { if (/\n/.test(e.value)) e.value = e.value.replace(/\s*\n\s*/g, ' '); art().title = e.value; changed(); drawBar(); }
+      else if (f) { find(e.getAttribute('data-id'))[f] = e.value; if (f === 'join') e.closest('.join').classList.toggle('ok', !!e.value); changed(); if (f !== 'line') suggest(e); }
+      tally();
     });
-    $('a-paras').addEventListener('keydown', function (ev) { if (ev.target.classList.contains('pt')) sugKeys(ev); });
-    $('a-paras').addEventListener('focusout', function () { setTimeout(function () { if (!$('a-paras').contains(document.activeElement)) { hideSug(); drawArticles(); } }, 0); });
-    $('a-paras').addEventListener('click', function (ev) {
-      var b = ev.target.closest('button'), a = art(); if (!b || !a) return;
-      var i = +b.closest('.para').getAttribute('data-i'), ps = a.paras;
-      if (b.classList.contains('p-up') && i > 0) ps.splice(i - 1, 0, ps.splice(i, 1)[0]);
-      else if (b.classList.contains('p-down') && i < ps.length - 1) ps.splice(i + 1, 0, ps.splice(i, 1)[0]);
-      else if (b.classList.contains('p-rm')) { if (String(ps[i].text || '').trim() && !confirm('Remove paragraph ' + (i + 1) + '?')) return; ps.splice(i, 1); }
-      else return;
-      changed(); b.blur(); drawArticles();
+    W.addEventListener('focusout', function (ev) { if (ev.target === SUG.field) hideSug(); });
+    W.addEventListener('keydown', function (ev) {
+      var e = ev.target; if (ev.isComposing) return;
+      sugKeys(ev); if (ev.defaultPrevented) return;
+      if (e.id === 'w-title' && ev.key === 'Enter') { ev.preventDefault(); return; }
+      if (e.id === 'w-add' && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); if (e.value.trim()) { art().loose.unshift(thought(e.value.trim())); e.value = ''; changed(); drawWrite(); } return; }
+      if (e.getAttribute('data-f') !== 'line') return;
+      var a = art(), t = find(e.getAttribute('data-id')), i = a.page.indexOf(t);
+      if (ev.key === 'Enter') {
+        ev.preventDefault(); if (i < 0) return;
+        if (V.mode === 'draft') return into(t, 'body');
+        var n = thought(''); a.page.splice(i + 1, 0, n); changed(); drawWrite(); into(n, 'line');
+      } else if (i > -1 && ev.key === 'Backspace' && !e.value && !t.body && !t.join) { ev.preventDefault(); a.page.splice(i, 1); changed(); drawWrite(); into(a.page[Math.max(0, i - 1)], 'line'); }
+      else if (i > -1 && ev.altKey && /^Arrow(Up|Down)$/.test(ev.key)) { ev.preventDefault(); act(ev.key === 'ArrowUp' ? 'up' : 'down', t.id); into(t, 'line'); }
     });
-    var dragged = null;
-    $('a-notes').addEventListener('dragstart', function (ev) { var n = ev.target.closest('[data-note]'); if (!n) return; dragged = n.getAttribute('data-note'); ev.dataTransfer.effectAllowed = 'copy'; ev.dataTransfer.setData('text/plain', 'note'); });
-    $('a-notes').addEventListener('dragend', function () { dragged = null; aim(null); });
-    function spot(ev) { return ev.target.closest && (ev.target.closest('.para') || ev.target.closest('#a-drop')); }
-    function aim(el) { [].forEach.call(A.el.querySelectorAll('.aim'), function (x) { if (x !== el) x.classList.remove('aim'); }); if (el) el.classList.add('aim'); }
-    ['dragenter', 'dragover'].forEach(function (k) { $('a-body').addEventListener(k, function (ev) { var s = dragged && spot(ev); if (!s) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; aim(s); }); });
-    $('a-body').addEventListener('drop', function (ev) {
-      var s = dragged && spot(ev), a = art(), n = noteById(dragged); aim(null); if (!s || !a || !n) return;
-      ev.preventDefault(); addNote(a, n, s.classList.contains('para') ? +s.getAttribute('data-i') : null); dragged = null;
+    window.addEventListener('resize', function () { if (!A.el.hidden && V.view === 'write') [].forEach.call(W.querySelectorAll('textarea'), grow); });
+    /* dragging a thought or a point */
+    var held = null;
+    function spot(ev) {
+      var it = ev.target.closest('.it'); if (it) { var r = it.getBoundingClientRect(); return { it: it, after: ev.clientY > r.top + r.height / 2 }; }
+      return ev.target.closest('#w-tray') ? { tray: true } : V.mode !== 'read' ? { end: true } : null;
+    }
+    function aim(s) {
+      [].forEach.call(W.querySelectorAll('.aim-a, .aim-b, .aim'), function (x) { x.classList.remove('aim-a', 'aim-b', 'aim'); });
+      if (s) (s.it || (s.tray ? $('w-tray') : $('w-end'))).classList.add(s.it ? (s.after ? 'aim-b' : 'aim-a') : 'aim');
+    }
+    W.addEventListener('dragstart', function (ev) {
+      var x = ev.target.closest && ev.target.closest('.t, .grip'); if (!x) return;
+      var row = x.closest('[data-id]'); held = find(row.getAttribute('data-id')); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', held.line);
+      if (x !== row) ev.dataTransfer.setDragImage(row, 10, 10);
+    });
+    W.addEventListener('dragover', function (ev) { var s = held && spot(ev); aim(s); if (s) ev.preventDefault(); });
+    W.addEventListener('dragend', function () { held = null; aim(null); });
+    W.addEventListener('drop', function (ev) {
+      var s = held && spot(ev), t = held, a = art(); held = null; aim(null); if (!s) return;
+      ev.preventDefault();
+      if (s.tray) { if (a.loose.indexOf(t) > -1) return; remember(); move(t, 'loose', 0); tell('Set aside, with everything you wrote in it.', true); }
+      else if (s.end) move(t, 'page', a.page.length);
+      else { var on = find(s.it.getAttribute('data-id')); if (on === t) return; move(t, 'page', a.page.length); a.page.pop(); a.page.splice(a.page.indexOf(on) + (s.after ? 1 : 0), 0, t); }
+      changed(); drawWrite();
     });
     /* export */
-    $('a-export').onclick = function () { $('a-ex').hidden = false; $('a-body').hidden = true; $('dv-articles').classList.add('exporting'); drawExport(); };
-    $('ex-back').onclick = function () { $('a-ex').hidden = true; drawArticles(); };
     $('ex-opts').addEventListener('click', function (ev) { var b = ev.target.closest('[data-ex]'); if (b) { V.ex = b.getAttribute('data-ex'); drawExport(); } });
     $('ex-go').onclick = go;
     /* references */
@@ -959,13 +860,12 @@
       }
       drawTable();
     });
-    $('r-form').addEventListener('click', function (ev) { if (ev.target.id !== 'r-rm') return; var r = refs()[V.ref]; if (!r || !confirm('Take ' + family(r) + ' ' + year(r) + ' out of the library? Citations of it in your notes stay, marked as not found.')) return; D().refs = D().refs.filter(function (x) { return x !== r; }); V.ref = null; changed(); drawRefs(); });
+    $('r-form').addEventListener('click', function (ev) { if (ev.target.id !== 'r-rm') return; var r = refs()[V.ref]; if (!r || !confirm('Take ' + family(r) + ' ' + year(r) + ' out of the library? Citations of it in your writing stay, marked as not found.')) return; D().refs = D().refs.filter(function (x) { return x !== r; }); V.ref = null; changed(); drawRefs(); });
   }
-  var g2 = 0; function later2() { clearTimeout(g2); g2 = setTimeout(function () { if (!$('dv-notes').hidden) { var n = noteById(V.note); if (n) { $('n-meta').textContent = 'Note · links to ' + wikis(n.body).length + ' · linked from ' + linkedFrom(n).length + ' · cites ' + plural(cited(n.body).length, 'source'); } graph(); } }, 250); }
 
   window.KhyalDraft = {
     mount: function (api) { A = api; markup(); wire(); },
-    show: function () { if (!A.data()) return; ready(styleId()).catch(function () {}); draw(); setTimeout(graph, 0); },
-    reload: function () { V.note = null; V.art = null; V.ref = null; if (!A.el.hidden) draw(); }
+    show: function () { if (!A.data()) return; ready(styleId()).catch(function () {}); draw(); },
+    reload: function () { V.art = V.ghost = V.ref = V.open = null; if (!A.el.hidden) draw(); }
   };
 })();

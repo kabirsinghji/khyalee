@@ -80,7 +80,7 @@ textarea.long { min-height: 22rem; }
 .narrow p, .narrow li { font-size: 1.02rem; line-height: 1.5; }
 @media (max-width: 800px) { .two { display: block; } .two > form { margin-top: 2rem; } .row { display: block; } }
 </style>
-<link rel="stylesheet" href="draft.css"><!-- after the page's own rules, so the Drafting tab's narrower ones win a tie -->
+<link rel="stylesheet" href="draft.css?v=2"><!-- after the page's own rules, so the Drafting tab's narrower ones win a tie -->
 </head>
 <body>
 <div class="wrap locked">
@@ -131,7 +131,7 @@ textarea.long { min-height: 22rem; }
   </section>
 
   <section id="tab-settings" class="narrow" hidden>
-    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later. Notes, articles and sources from Drafting are saved beside it in <code>data/drafts.json</code>, which the site never shows, though anyone who opens that file directly can read it.</p>
+    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later. Your writing and sources from Drafting are saved beside it in <code>data/drafts.json</code>, which the site never shows, though anyone who opens that file directly can read it.</p>
     <p>This page uses the same GitHub access token as the main site&rsquo;s admin page. If one is already saved on this device it is filled in below, but GitHub has to allow it on this repository too:</p>
     <ol>
       <li>Open <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub &rarr; Settings &rarr; Fine-grained tokens</a> and open your token, or make a new one.</li>
@@ -150,8 +150,7 @@ textarea.long { min-height: 22rem; }
   </section>
 </div>
 
-<script src="graph.js"></script>
-<script src="draft.js"></script>
+<script src="draft.js?v=2"></script>
 <script>
 (function () {
   var FILE = 'data/khyal.json', DRAFTS = 'data/drafts.json', DEFAULT_REPO = 'kabirsinghji/khyalee', DEFAULT_BRANCH = 'main';
@@ -196,14 +195,18 @@ textarea.long { min-height: 22rem; }
     });
   }
 
-  /* data/drafts.json: notes, articles and sources (draft.js). Not there yet means none yet. */
+  /* data/drafts.json: what is being written, and its sources (draft.js). Not there yet means none yet. */
   function loadDrafts(c) {
     var p = c.token
       ? gh('/repos/' + c.repo + '/contents/' + DRAFTS + '?ref=' + encodeURIComponent(c.branch)).then(function (f) { return { text: b64decode(f.content), sha: f.sha }; }, function (e) { if (e.status === 404) return { text: null, sha: null }; throw e; })
       : fetch(DRAFTS, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }).then(function (t) { return { text: t, sha: null }; });
     return p.then(function (r) {
       var d = r.text ? JSON.parse(r.text) : {};
-      ['notes', 'articles', 'refs'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+      ['articles', 'refs'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+      d.articles.forEach(function (a) {   /* a file saved by the first Drafting tab (December 2026): paragraphs become points */
+        if (!a.page) { a.page = (a.paras || []).map(function (p, i) { return { id: a.id + 'p' + i, line: '', body: p.text || '' }; }); a.loose = []; delete a.paras; }
+      });
+      if (d.notes) { if (d.notes.length) d.articles.push({ id: 'old-notes', title: 'Earlier notes', page: [], loose: d.notes.map(function (n) { return { id: n.id, line: n.title || '', body: n.body || '' }; }) }); delete d.notes; }
       if (!d.style) d.style = 'chicago-notes-bibliography';
       S.drafts = d; S.dsaved = json(d); S.dsha = r.sha;
       KhyalDraft.reload(); sync();
