@@ -8,7 +8,8 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <style>
-/* The admin page. It edits data/khyal.json, the one file the site is drawn from, and saves it to GitHub. */
+/* The admin page. It edits data/khyal.json, the one file the site is drawn from, and data/drafts.json, the private drafting
+   (draft.js), and saves them to GitHub. */
 body { font-size: 1.05rem; }
 [hidden] { display: none !important; }
 /* Until the password is given the page shows the password box and nothing else. */
@@ -75,6 +76,7 @@ textarea.long { min-height: 22rem; }
 .narrow p, .narrow li { font-size: 1.02rem; line-height: 1.5; }
 @media (max-width: 800px) { .two { display: block; } .two > form { margin-top: 2rem; } .row { display: block; } }
 </style>
+<link rel="stylesheet" href="draft.css"><!-- after the page's own rules, so the Drafting tab's narrower ones win a tie -->
 </head>
 <body>
 <div class="wrap locked">
@@ -94,6 +96,7 @@ textarea.long { min-height: 22rem; }
   </header>
   <nav class="tabs" aria-label="Admin sections">
     <button type="button" data-tab="pieces" aria-selected="true">Pieces</button>
+    <button type="button" data-tab="drafting" aria-selected="false">Drafting</button>
     <button type="button" data-tab="site" aria-selected="false">Site</button>
     <button type="button" data-tab="settings" aria-selected="false">Settings</button>
   </nav>
@@ -114,6 +117,8 @@ textarea.long { min-height: 22rem; }
     <form id="form" autocomplete="off"></form>
   </section>
 
+  <section id="tab-drafting" hidden></section>
+
   <section id="tab-site" class="narrow" hidden>
     <form id="siteform" autocomplete="off"></form>
     <h2>Sections</h2>
@@ -122,7 +127,7 @@ textarea.long { min-height: 22rem; }
   </section>
 
   <section id="tab-settings" class="narrow" hidden>
-    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later.</p>
+    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later. Notes, articles and sources from Drafting are saved beside it in <code>data/drafts.json</code>, which the site never shows, though anyone who opens that file directly can read it.</p>
     <p>This page uses the same GitHub access token as the main site&rsquo;s admin page. If one is already saved on this device it is filled in below, but GitHub has to allow it on this repository too:</p>
     <ol>
       <li>Open <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub &rarr; Settings &rarr; Fine-grained tokens</a> and open your token, or make a new one.</li>
@@ -141,9 +146,11 @@ textarea.long { min-height: 22rem; }
   </section>
 </div>
 
+<script src="graph.js"></script>
+<script src="draft.js"></script>
 <script>
 (function () {
-  var FILE = 'data/khyal.json', DEFAULT_REPO = 'kabirsinghji/khyalee', DEFAULT_BRANCH = 'main';
+  var FILE = 'data/khyal.json', DRAFTS = 'data/drafts.json', DEFAULT_REPO = 'kabirsinghji/khyalee', DEFAULT_BRANCH = 'main';
   var $ = function (id) { return document.getElementById(id); };
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
   function sstore(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} return null; }
@@ -151,10 +158,10 @@ textarea.long { min-height: 22rem; }
   function json(d) { return JSON.stringify(d, null, 2) + '\n'; }
   function slug(s) { return String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'piece'; }
 
-  var S = { data: null, saved: '', sha: null, sel: null, fresh: [] };   /* fresh: pieces added since the last save */
+  var S = { data: null, saved: '', sha: null, sel: null, fresh: [], drafts: null, dsaved: '', dsha: null };   /* fresh: pieces added since the last save; drafts: data/drafts.json */
   /* the token is the one the main site's admin page keeps, since both pages are on kabirsinghji.github.io */
   function cfg() { return { token: sstore('adm.token') || store('adm.token') || '', repo: store('khy.repo') || DEFAULT_REPO, branch: store('khy.branch') || DEFAULT_BRANCH }; }
-  function dirty() { return !!S.data && json(S.data) !== S.saved; }
+  function dirty() { return !!S.data && (json(S.data) !== S.saved || (!!S.drafts && json(S.drafts) !== S.dsaved)); }
   function note(kind, text) { $('note').className = 'note' + (kind === 'err' ? ' err' : ''); $('note').textContent = text; }
 
   /* ---------------------------------------------------------------- GitHub -- */
@@ -179,20 +186,42 @@ textarea.long { min-height: 22rem; }
       S.sel = S.data.pieces[0] ? S.data.pieces[0].id : null;
       render();
       note('', c.token ? 'Loaded from GitHub. Changes are kept on this page until you press Save.' : 'Loaded from the site, to look at. Add your access token under Settings before saving.');
+      return loadDrafts(c).catch(function (e) { note('err', 'The pieces loaded, but not the drafts: ' + e.message + '. Drafting stays closed so that nothing there is saved over.'); });
     }).catch(function (e) {
       note('err', 'Loading failed: ' + e.message + (e.status === 401 ? '. GitHub rejected the token; check it under Settings.' : e.status === 404 ? '. Check under Settings that the token is allowed on this repository.' : ''));
+    });
+  }
+
+  /* data/drafts.json: notes, articles and sources (draft.js). Not there yet means none yet. */
+  function loadDrafts(c) {
+    var p = c.token
+      ? gh('/repos/' + c.repo + '/contents/' + DRAFTS + '?ref=' + encodeURIComponent(c.branch)).then(function (f) { return { text: b64decode(f.content), sha: f.sha }; }, function (e) { if (e.status === 404) return { text: null, sha: null }; throw e; })
+      : fetch(DRAFTS, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }).then(function (t) { return { text: t, sha: null }; });
+    return p.then(function (r) {
+      var d = r.text ? JSON.parse(r.text) : {};
+      ['notes', 'articles', 'refs'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
+      if (!d.style) d.style = 'chicago-notes-bibliography';
+      S.drafts = d; S.dsaved = json(d); S.dsha = r.sha;
+      KhyalDraft.reload(); sync();
     });
   }
 
   function save() {
     var c = cfg();
     if (!c.token || !S.sha) { note('err', 'Add your access token under Settings and press Connect before saving.'); return; }
+    var text = json(S.data), pieces = text !== S.saved, dtext = S.drafts ? json(S.drafts) : null, drafts = !!dtext && dtext !== S.dsaved;
     var untitled = S.data.pieces.filter(function (p) { return !String(p.title || '').trim(); });
-    if (untitled.length) { note('err', 'Every piece needs a title before saving.'); return; }
-    var text = json(S.data);
+    if (pieces && untitled.length) { note('err', 'Every piece needs a title before saving.'); return; }
     $('save').disabled = true; note('', 'Saving…');
-    gh('/repos/' + c.repo + '/contents/' + FILE, { method: 'PUT', body: { message: 'Update Khyal from the admin page', content: b64encode(text), sha: S.sha, branch: c.branch } })
-      .then(function (r) { S.sha = r.content.sha; S.saved = text; S.fresh = []; sync(); note('', 'Saved. The site shows the change in about a minute.'); })
+    (pieces ? gh('/repos/' + c.repo + '/contents/' + FILE, { method: 'PUT', body: { message: 'Update Khyal from the admin page', content: b64encode(text), sha: S.sha, branch: c.branch } })
+      .then(function (r) { S.sha = r.content.sha; S.saved = text; S.fresh = []; }) : Promise.resolve())
+      .then(function () {
+        if (!drafts) return;
+        var body = { message: 'Update drafts from the admin page', content: b64encode(dtext), branch: c.branch };
+        if (S.dsha) body.sha = S.dsha;
+        return gh('/repos/' + c.repo + '/contents/' + DRAFTS, { method: 'PUT', body: body }).then(function (r) { S.dsha = r.content.sha; S.dsaved = dtext; });
+      })
+      .then(function () { sync(); note('', pieces ? 'Saved. The site shows the change in about a minute.' : 'Saved the drafts.'); })
       .catch(function (e) {
         sync();
         note('err', 'Not saved: ' + e.message + (e.status === 409 ? '. The file changed on GitHub since this page loaded; copy your edits, reload the page and add them again.' : e.status === 401 || e.status === 403 || e.status === 404 ? '. Check that the token has Contents: Read and write on this repository.' : ''));
@@ -553,13 +582,18 @@ textarea.long { min-height: 22rem; }
   }
   function render() { renderList(); renderForm(); renderSite(); substack(); sync(); }
 
-  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
-    b.onclick = function () {
-      Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) {
-        x.setAttribute('aria-selected', x === b);
-        $('tab-' + x.getAttribute('data-tab')).hidden = x !== b;
-      });
-    };
+  function tab(name) {
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (x) {
+      x.setAttribute('aria-selected', x.getAttribute('data-tab') === name);
+      $('tab-' + x.getAttribute('data-tab')).hidden = x.getAttribute('data-tab') !== name;
+    });
+    if (name === 'drafting') KhyalDraft.show();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) { b.onclick = function () { tab(b.getAttribute('data-tab')); }; });
+  KhyalDraft.mount({
+    el: $('tab-drafting'), data: function () { return S.drafts; }, site: function () { return S.data; }, changed: sync, note: note, slug: slug,
+    freeId: function (base, list) { return freeId(base, list, null); },
+    openPiece: function (id) { S.sel = id; tab('pieces'); render(); window.scrollTo(0, 0); }
   });
   $('save').onclick = save;
   $('preview').onclick = function () {

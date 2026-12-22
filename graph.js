@@ -4,7 +4,8 @@
    Pointing at a dot darkens it and the pages joined to it and fades the rest. A click opens the page.
 
    KhyalGraph.mount(box, options) draws into box and returns { set(pages, links), state(), end() }.
-     pages    [{ id, name, href, here, named }]   named: its name always shows; otherwise only when pointed at
+     pages    [{ id, name, href, here, named, shape }]   named: its name always shows; otherwise only when pointed at;
+              shape: 'ring' or 'square' in place of the dot (the drafting page marks pieces and sources so)
      links    [[id, id], ...]
      options  { roam: the picture can be moved and zoomed (drag the space between, scroll or pinch), and a page
                 that is not named shows its name once the picture is close enough; say(page or null): called as
@@ -108,8 +109,10 @@
       pages.forEach(function (n) {
         var fade = n.see * (1 - .72 * n.dim), r = n.r + (n.here ? 1.5 : 0);
         g.globalAlpha = fade;
-        g.fillStyle = n.lit > .5 ? ink.ink : ink.soft;
-        g.beginPath(); g.arc(n.x, n.y, r, 0, 6.2832); g.fill();
+        var tone = n.lit > .5 ? ink.ink : ink.soft;
+        g.fillStyle = tone; g.beginPath();
+        if (n.shape === 'square') g.rect(n.x - r * .88, n.y - r * .88, r * 1.76, r * 1.76); else g.arc(n.x, n.y, r, 0, 6.2832);
+        if (n.shape === 'ring') { g.fillStyle = ink.paper; g.fill(); g.strokeStyle = tone; g.lineWidth = 1.5 * px; g.stroke(); } else g.fill();
         if (n.ring > .05) {
           g.globalAlpha = fade * n.ring; g.strokeStyle = ink.ink; g.lineWidth = 1.2 * px;
           g.beginPath(); g.arc(n.x, n.y, r + 3 * px, 0, 6.2832); g.stroke();
@@ -217,7 +220,7 @@
       links = links.filter(function (l) { return l[0] !== l[1]; });
       pages = list.map(function (p, i) {
         var n = old[p.id] || { x: 0, y: 0, vx: 0, vy: 0, see: 0, dim: 0, lit: 0, word: 0, ring: 0, fresh: true };
-        n.id = p.id; n.name = p.name; n.href = p.href; n.here = !!p.here; n.named = !!p.named; n.at = i;
+        n.id = p.id; n.name = p.name; n.href = p.href; n.here = !!p.here; n.named = !!p.named; n.shape = p.shape; n.at = i;
         n.r = 2.6 + .85 * links.filter(function (l) { return l[0] === p.id || l[1] === p.id; }).length;
         by[p.id] = n; return n;
       });

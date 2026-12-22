@@ -51,3 +51,28 @@ In the Text box of the admin page:
 - the first letter of the text is set large by itself
 
 A piece with a link and no text sends the reader straight to the link.
+
+## Drafting
+
+The admin page's Drafting tab is a private place to think and write. Nothing in it shows on the site; it is saved by
+Save changes to `data/drafts.json` in this repository, which the site never reads. The repository is public, though,
+so anyone who opens that file can read the drafts. `draft.js` and `draft.css` are the tab.
+
+- **Notes.** Short notes joined like Obsidian's: `[[Title of a note]]` links to that note (a new title makes the note),
+  `[[Title of a published piece]]` to a piece, and `[[Title|other words]]` shows other words. Typing `[[` or `@`
+  offers the titles and sources to pick from. Each note lists the notes that link to it, and the graph beside it shows
+  the note with everything joined to it, or everything at once.
+- **Articles.** Drag a note onto the article, or press Add: its words come in as a paragraph, grey until rewritten.
+  Paragraphs move up and down; `## Name` makes a heading. Under the paragraphs the article is shown as it reads, with
+  its notes and bibliography in the style picked above it.
+- **References.** The library. A DOI or ISBN fills in the details itself (from Crossref and Open Library); BibTeX or
+  RIS from EndNote, Zotero or Google Scholar can be pasted or imported as a file, and the whole library downloads as
+  BibTeX. Cite a source as `[@key]`, with a page as `[@key, 45]` or `[@key, p. 45]`, with words before it as
+  `[see @key, chap. 2]`, several at once as `[@a; @b]`. `^[words]` is a footnote of one's own.
+- **Styles.** Chicago notes and bibliography, Chicago author-date, APA 7, MLA 9, Harvard and Vancouver are kept in
+  `vendor/csl/`; any other style in the Citation Style Language's list can be named and is fetched when first used.
+  Citations are set by citeproc-js (`vendor/citeproc.js`). In a notes style each citation becomes a footnote.
+- **Export.** Substack (copies the article to paste into a new post; notes come at the end), a Word document with real
+  footnotes, PDF (a page to print, notes at the end), Markdown with a .bib for Pandoc or Obsidian, LaTeX with a .bib
+  for Overleaf, or publish it on Khyal as a piece in a chosen section with margin notes and a bibliography. Publishing
+  the same title again updates that piece.
