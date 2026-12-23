@@ -54,14 +54,19 @@ A piece with a link and no text sends the reader straight to the link.
 
 ## Drafting
 
-The admin page's Drafting tab is a private place to think and write. Nothing in it shows on the site; it is saved by
-Save changes to `data/drafts.json` in this repository, which the site never reads. The repository is public, though,
-so anyone who opens that file can read the drafts. `draft.js` and `draft.css` are the tab.
+The admin page's Drafting tab is a private place to think and write: `notes.js`, `draft.js` and `draft.css`. Nothing in it
+shows on the site. It saves itself to `data/drafts.json` on the branch named `drafts`, so that saving does not rebuild
+the site. The repository is public, though, so anyone who opens that file can read it.
 
-- **Loose thoughts.** Type one and press Enter; it waits in the pile until it is wanted, or for good.
-- **The page.** Drag thoughts onto it. Outline shows one point a line, to put in order; Draft opens a paragraph under
-  each point, and a place between two points for the sentence that connects them; Read shows the finished text with its
-  notes and bibliography. A point can be made a heading, or set aside in the pile with everything written in it.
+- **Notes.** A slip-box after Luhmann's Zettelkasten. A thought typed on the left waits in the inbox. Sorting it gives
+  it a number behind the note it follows (1, 1a, 1b, 1a1, 2). A note can link to others, each link with its reason, name
+  the source it comes from, and be marked as a starting point. Map draws them all.
+- **Write.** Put notes, or a note and all that follow it, on the page of a piece. Outline shows one point a line; Draft
+  opens a paragraph under each, and a place for the sentence that connects two; Read shows the finished text. A point
+  keeps its own copy of the note's words, so the note stays as it was.
+- **Several devices.** Each keeps a copy, so writing works without a signal (`sw.js` opens the page), and changes from
+  several devices are put together; a note changed on two at once is kept twice. Settings, On your phone, makes a code
+  that sets a phone up: the access token, locked with the admin password.
 - **Citing.** Cite, or typing `@`, offers the sources.
 - **Sources.** The library. A DOI or ISBN fills in the details itself (from Crossref and Open Library); BibTeX or
   RIS from EndNote, Zotero or Google Scholar can be pasted or imported as a file, and the whole library downloads as

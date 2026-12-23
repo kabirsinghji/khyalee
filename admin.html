@@ -6,10 +6,15 @@
 <meta name="robots" content="noindex">
 <title>Khyal admin</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Khyal">
 <link rel="stylesheet" href="style.css">
 <style>
 /* The admin page. It edits data/khyal.json, the one file the site is drawn from, and data/drafts.json, the private drafting
    (draft.js), and saves them to GitHub. */
+#ph-out svg { display: block; width: 18rem; max-width: 100%; height: auto; background: #fff; }
 body { font-size: 1.05rem; }
 [hidden] { display: none !important; }
 /* Until the password is given the page shows the password box and nothing else. */
@@ -80,13 +85,14 @@ textarea.long { min-height: 22rem; }
 .narrow p, .narrow li { font-size: 1.02rem; line-height: 1.5; }
 @media (max-width: 800px) { .two { display: block; } .two > form { margin-top: 2rem; } .row { display: block; } }
 </style>
-<link rel="stylesheet" href="draft.css?v=2"><!-- after the page's own rules, so the Drafting tab's narrower ones win a tie -->
+<link rel="stylesheet" href="draft.css?v=3"><!-- after the page's own rules, so the Drafting tab's narrower ones win a tie -->
 </head>
 <body>
 <div class="wrap locked">
   <form class="gate" id="gate">
     <h1>Khyal admin</h1>
     <label class="f"><span>Password</span><input type="password" id="gate-pw" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+    <label class="check"><input type="checkbox" id="gate-stay"> Stay unlocked on this device</label>
     <button type="submit" class="primary">Unlock</button>
     <p class="note err" id="gate-err" role="alert" hidden>That password does not open this page.</p>
   </form>
@@ -131,7 +137,7 @@ textarea.long { min-height: 22rem; }
   </section>
 
   <section id="tab-settings" class="narrow" hidden>
-    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later. Your writing and sources from Drafting are saved beside it in <code>data/drafts.json</code>, which the site never shows, though anyone who opens that file directly can read it.</p>
+    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later. Notes, writing and sources from Drafting save themselves, to <code>data/drafts.json</code> on the branch named <code>drafts</code>. The site never shows them, though anyone who opens that file directly can read them.</p>
     <p>This page uses the same GitHub access token as the main site&rsquo;s admin page. If one is already saved on this device it is filled in below, but GitHub has to allow it on this repository too:</p>
     <ol>
       <li>Open <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub &rarr; Settings &rarr; Fine-grained tokens</a> and open your token, or make a new one.</li>
@@ -147,10 +153,24 @@ textarea.long { min-height: 22rem; }
     <label class="check"><input type="checkbox" id="remember"> Remember the token on this device</label>
     <button type="button" class="primary" id="connect">Connect</button>
     <button type="button" class="quiet" id="forget">Forget the token</button>
+
+    <h2>On your phone</h2>
+    <p>Once this computer is connected, make a code and scan it with your phone&rsquo;s camera. The phone then opens Drafting with the same notes.</p>
+    <ol>
+      <li>Type the admin password and press Make a code.</li>
+      <li>Scan it, open the link, and type the admin password there once. Tick <b>Stay unlocked</b> if you like.</li>
+      <li>Add the page to your home screen: on an iPhone, Share, then Add to Home Screen; on Android, the menu, then Add to Home screen.</li>
+    </ol>
+    <label class="f"><span>Admin password</span><input type="password" id="ph-pw" autocomplete="off"></label>
+    <button type="button" id="ph-make">Make a code</button>
+    <p class="note" id="ph-note" role="status"></p>
+    <div id="ph-out"></div>
   </section>
 </div>
 
-<script src="draft.js?v=2"></script>
+<script src="graph.js?v=5"></script>
+<script src="notes.js?v=1"></script>
+<script src="draft.js?v=3"></script>
 <script>
 (function () {
   var FILE = 'data/khyal.json', DRAFTS = 'data/drafts.json', DEFAULT_REPO = 'kabirsinghji/khyalee', DEFAULT_BRANCH = 'main';
@@ -164,7 +184,7 @@ textarea.long { min-height: 22rem; }
   var S = { data: null, saved: '', sha: null, sel: null, fresh: [], drafts: null, dsaved: '', dsha: null };   /* fresh: pieces added since the last save; drafts: data/drafts.json */
   /* the token is the one the main site's admin page keeps, since both pages are on kabirsinghji.github.io */
   function cfg() { return { token: sstore('adm.token') || store('adm.token') || '', repo: store('khy.repo') || DEFAULT_REPO, branch: store('khy.branch') || DEFAULT_BRANCH }; }
-  function dirty() { return !!S.data && (json(S.data) !== S.saved || (!!S.drafts && json(S.drafts) !== S.dsaved)); }
+  function dirty() { return !!S.data && (json(S.data) !== S.saved); }
   function note(kind, text) { $('note').className = 'note' + (kind === 'err' ? ' err' : ''); $('note').textContent = text; }
 
   /* ---------------------------------------------------------------- GitHub -- */
@@ -189,46 +209,92 @@ textarea.long { min-height: 22rem; }
       S.sel = S.data.pieces[0] ? S.data.pieces[0].id : null;
       render();
       note('', c.token ? 'Loaded from GitHub. Changes are kept on this page until you press Save.' : 'Loaded from the site, to look at. Add your access token under Settings before saving.');
-      return loadDrafts(c).catch(function (e) { note('err', 'The pieces loaded, but not the drafts: ' + e.message + '. Drafting stays closed so that nothing there is saved over.'); });
     }).catch(function (e) {
       note('err', 'Loading failed: ' + e.message + (e.status === 401 ? '. GitHub rejected the token; check it under Settings.' : e.status === 404 ? '. Check under Settings that the token is allowed on this repository.' : ''));
     });
   }
 
-  /* data/drafts.json: what is being written, and its sources (draft.js). Not there yet means none yet. */
-  function loadDrafts(c) {
-    var p = c.token
-      ? gh('/repos/' + c.repo + '/contents/' + DRAFTS + '?ref=' + encodeURIComponent(c.branch)).then(function (f) { return { text: b64decode(f.content), sha: f.sha }; }, function (e) { if (e.status === 404) return { text: null, sha: null }; throw e; })
-      : fetch(DRAFTS, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }).then(function (t) { return { text: t, sha: null }; });
-    return p.then(function (r) {
-      var d = r.text ? JSON.parse(r.text) : {};
-      ['articles', 'refs'].forEach(function (k) { if (!Array.isArray(d[k])) d[k] = []; });
-      d.articles.forEach(function (a) {   /* a file saved by the first Drafting tab (December 2026): paragraphs become points */
-        if (!a.page) { a.page = (a.paras || []).map(function (p, i) { return { id: a.id + 'p' + i, line: '', body: p.text || '' }; }); a.loose = []; delete a.paras; }
+  /* ---------------------------------------------------------------- drafts --
+     data/drafts.json on its own branch, so that saving does not rebuild the site. It saves itself a few seconds after a
+     change and looks for changes from other devices whenever the page is come back to. A copy is kept on this device, so
+     nothing is lost without a connection; what was written meanwhile is put together with what is on GitHub. */
+  var DB = 'drafts', timer = 0, busy = false, again = false;
+  function whole(d) { return { notes: d.notes || [], articles: d.articles || [], refs: d.refs || [], style: d.style || 'chicago-notes-bibliography' }; }   /* always in this order, so that two copies can be compared as text */
+  function parse(t) { return whole(t ? JSON.parse(t) : {}); }
+  function merge(base, mine, theirs) {   /* both sides' changes since base; one thing changed on both is kept twice */
+    var out = { style: mine.style !== base.style ? mine.style : theirs.style };
+    ['notes', 'articles', 'refs'].forEach(function (k) {
+      function map(l) { var o = {}; l.forEach(function (x) { o[x.id] = x; }); return o; }
+      function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+      var b = map(base[k]), m = map(mine[k]), t = map(theirs[k]), list = [];
+      mine[k].forEach(function (x) {
+        var y = t[x.id], was = b[x.id];
+        if (!y) { if (!was || !same(x, was)) list.push(x); return; }
+        if (same(x, y) || same(y, was)) { list.push(x); return; }
+        if (same(x, was)) { list.push(y); return; }
+        list.push(x);
+        if (k !== 'refs') { var twin = JSON.parse(JSON.stringify(y)), f = k === 'notes' ? 'line' : 'title'; twin.id += 'x' + Date.now().toString(36); twin[f] += ' (from another device)'; list.push(twin); }
       });
-      if (d.notes) { if (d.notes.length) d.articles.push({ id: 'old-notes', title: 'Earlier notes', page: [], loose: d.notes.map(function (n) { return { id: n.id, line: n.title || '', body: n.body || '' }; }) }); delete d.notes; }
-      if (!d.style) d.style = 'chicago-notes-bibliography';
-      S.drafts = d; S.dsaved = json(d); S.dsha = r.sha;
-      KhyalDraft.reload(); sync();
+      theirs[k].forEach(function (y) { if (!m[y.id] && !(b[y.id] && same(y, b[y.id]))) list.push(y); });
+      out[k] = list;
+    });
+    return whole(out);
+  }
+  function keep() { store('khy.drafts', JSON.stringify({ base: S.dsaved, text: json(S.drafts) })); }
+  function status(t) {
+    KhyalDraft.status(t || (!cfg().token ? 'Only on this device: connect under Settings' : json(S.drafts) === S.dsaved ? 'Saved' : 'Saving…'));
+  }
+  function fetchDrafts() {
+    var c = cfg();
+    return gh('/repos/' + c.repo + '/contents/' + DRAFTS + '?ref=' + DB).then(function (f) { return { text: b64decode(f.content), sha: f.sha }; }, function (e) { if (e.status === 404) return { text: null, sha: null }; throw e; });
+  }
+  function pull() {   /* bring in what other devices saved */
+    return fetchDrafts().then(function (r) {
+      if (r.sha === S.dsha) return;
+      var theirs = parse(r.text), now = json(S.drafts); S.drafts = merge(parse(S.dsaved), S.drafts, theirs);
+      S.dsaved = json(theirs); S.dsha = r.sha; if (json(S.drafts) !== now) KhyalDraft.reload(); keep();
     });
   }
+  function away(e) { status(e.status ? 'Not saved to GitHub: ' + e.message : 'No connection: kept on this device'); clearTimeout(timer); timer = setTimeout(push, 30000); }
+  function push(tries) {
+    clearTimeout(timer);
+    if (!S.drafts || !cfg().token) return;
+    if (busy) { again = true; return; }
+    busy = true; tries = tries || 0;
+    (S.dsha === undefined ? pull() : Promise.resolve()).then(function () {
+      var text = json(S.drafts); if (text === S.dsaved) return;
+      var body = { message: 'Update drafts', content: b64encode(text), branch: DB }; if (S.dsha) body.sha = S.dsha;
+      status();
+      return gh('/repos/' + cfg().repo + '/contents/' + DRAFTS, { method: 'PUT', body: body }).then(function (r) { S.dsha = r.content.sha; S.dsaved = text; keep(); });
+    }).then(function () { busy = false; status(); if (again) { again = false; push(); } }, function (e) {
+      busy = false;
+      if ((e.status === 409 || e.status === 422) && tries < 3) return pull().then(function () { push(tries + 1); }).catch(away);   /* another device saved first */
+      away(e);
+    });
+  }
+  function draftsChanged() { keep(); status(); clearTimeout(timer); timer = setTimeout(push, 3000); }
+  function loadDrafts() {   /* start from this device's copy; sha undefined: GitHub has not been asked yet */
+    var k = JSON.parse(store('khy.drafts') || 'null');
+    S.drafts = parse(k && k.text); S.dsaved = k ? k.base : json(parse(null)); S.dsha = undefined;
+    KhyalDraft.reload(); status();
+    if (!cfg().token) return;
+    status('Loading…'); pull().then(function () { status(); push(); }, away);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!S.drafts || !cfg().token) return;
+    if (document.hidden) push(); else if (!busy) pull().then(function () { push(); status(); }).catch(away);
+  });
+  window.addEventListener('online', function () { push(); });
 
   function save() {
     var c = cfg();
     if (!c.token || !S.sha) { note('err', 'Add your access token under Settings and press Connect before saving.'); return; }
-    var text = json(S.data), pieces = text !== S.saved, dtext = S.drafts ? json(S.drafts) : null, drafts = !!dtext && dtext !== S.dsaved;
+    var text = json(S.data);
     var untitled = S.data.pieces.filter(function (p) { return !String(p.title || '').trim(); });
-    if (pieces && untitled.length) { note('err', 'Every piece needs a title before saving.'); return; }
+    if (untitled.length) { note('err', 'Every piece needs a title before saving.'); return; }
     $('save').disabled = true; note('', 'Saving…');
-    (pieces ? gh('/repos/' + c.repo + '/contents/' + FILE, { method: 'PUT', body: { message: 'Update Khyal from the admin page', content: b64encode(text), sha: S.sha, branch: c.branch } })
-      .then(function (r) { S.sha = r.content.sha; S.saved = text; S.fresh = []; }) : Promise.resolve())
-      .then(function () {
-        if (!drafts) return;
-        var body = { message: 'Update drafts from the admin page', content: b64encode(dtext), branch: c.branch };
-        if (S.dsha) body.sha = S.dsha;
-        return gh('/repos/' + c.repo + '/contents/' + DRAFTS, { method: 'PUT', body: body }).then(function (r) { S.dsha = r.content.sha; S.dsaved = dtext; });
-      })
-      .then(function () { sync(); note('', pieces ? 'Saved. The site shows the change in about a minute.' : 'Saved the drafts.'); })
+    gh('/repos/' + c.repo + '/contents/' + FILE, { method: 'PUT', body: { message: 'Update Khyal from the admin page', content: b64encode(text), sha: S.sha, branch: c.branch } })
+      .then(function (r) { S.sha = r.content.sha; S.saved = text; S.fresh = []; sync(); note('', 'Saved. The site shows the change in about a minute.'); })
       .catch(function (e) {
         sync();
         note('err', 'Not saved: ' + e.message + (e.status === 409 ? '. The file changed on GitHub since this page loaded; copy your edits, reload the page and add them again.' : e.status === 401 || e.status === 403 || e.status === 404 ? '. Check that the token has Contents: Read and write on this repository.' : ''));
@@ -575,7 +641,7 @@ textarea.long { min-height: 22rem; }
     note('', 'Checking the token…');
     gh('/repos/' + repo).then(function (r) {
       if (!r.permissions || !r.permissions.push) throw new Error('the token can read ' + repo + ' but cannot write to it. Give it Contents: Read and write.');
-      return load();
+      loadDrafts(); return load();
     }).catch(function (e) { note('err', 'Could not connect: ' + e.message + (e.status === 404 ? '. Add this repository to the token on GitHub.' : '')); }).then(sync);
   };
   $('forget').onclick = function () { store('adm.token', null); sstore('adm.token', null); $('token').value = ''; S.sha = null; sync(); note('', 'The token was removed from this device. The main site’s admin page will ask for it again too.'); };
@@ -594,11 +660,12 @@ textarea.long { min-height: 22rem; }
       x.setAttribute('aria-selected', x.getAttribute('data-tab') === name);
       $('tab-' + x.getAttribute('data-tab')).hidden = x.getAttribute('data-tab') !== name;
     });
+    document.querySelector('.wrap').classList.toggle('drafting', name === 'drafting');
     if (name === 'drafting') KhyalDraft.show();
   }
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) { b.onclick = function () { tab(b.getAttribute('data-tab')); }; });
   KhyalDraft.mount({
-    el: $('tab-drafting'), data: function () { return S.drafts; }, site: function () { return S.data; }, changed: sync, note: note, slug: slug,
+    el: $('tab-drafting'), data: function () { return S.drafts; }, site: function () { return S.data; }, changed: function () { draftsChanged(); sync(); }, note: note, slug: slug,
     freeId: function (base, list) { return freeId(base, list, null); },
     openPiece: function (id) { S.sel = id; tab('pieces'); render(); window.scrollTo(0, 0); }
   });
@@ -616,16 +683,49 @@ textarea.long { min-height: 22rem; }
      admin page, so the same password opens both. To change it:  printf %s 'the-password' | shasum -a 256
      This only keeps casual visitors out: the page is public. What protects the site is that saving needs the token. */
   var LOCK = 'e2768b52d33e87d7709986ff90a50a65ec7a186bd8dc0d1d5dc8a07afd3f3ac8';
-  function start() { document.querySelector('.wrap').classList.remove('locked'); fillSettings(); sync(); load(); }
+  function start() { document.querySelector('.wrap').classList.remove('locked'); fillSettings(); sync(); loadDrafts(); load(); if (invite()) tab('drafting'); }
+  function digest(pw) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw)).then(function (buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }); }
   $('gate').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    crypto.subtle.digest('SHA-256', new TextEncoder().encode($('gate-pw').value.trim())).then(function (buf) {
-      var h = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    ev.preventDefault(); var pw = $('gate-pw').value.trim();
+    digest(pw).then(function (h) {
       if (h !== LOCK) { $('gate-err').hidden = false; $('gate-pw').select(); return; }
-      sstore('khy.open', '1'); start();          /* open until this tab is closed */
+      if ($('gate-stay').checked) store('khy.open', '1'); else sstore('khy.open', '1');   /* open until this tab is closed, unless asked to stay */
+      return accept(pw).then(start);
     });
   });
-  if (sstore('khy.open')) start(); else $('gate-pw').focus();
+
+  /* A phone is set up by a code made under Settings: this page's address with the access token after the #, locked with the
+     admin password (PBKDF2, then AES-GCM). The part after # is never sent to a server, and without the password it is of no use. */
+  function invite() { return (/^#phone=([\w-]+)$/.exec(location.hash) || [])[1]; }
+  function fresh() { return invite() && invite() !== store('khy.phone'); }   /* a code this device has not taken yet */
+  function lockKey(pw, salt) {
+    return crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey'])
+      .then(function (k) { return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: 600000 }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); });
+  }
+  function accept(pw) {
+    var code = invite(); if (!fresh()) return Promise.resolve();
+    var b = Uint8Array.from(atob(code.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); });
+    return lockKey(pw, b.slice(0, 16)).then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, k, b.slice(28)); })
+      .then(function (t) { store('adm.token', new TextDecoder().decode(t)); store('khy.phone', code); }, function () { alert('This phone code is no longer good. Make a new one on your computer, under Settings.'); });
+  }
+  $('ph-make').onclick = function () {
+    var pw = $('ph-pw').value.trim(), t = cfg().token; $('ph-pw').value = ''; $('ph-out').innerHTML = '';
+    function say(x) { $('ph-note').textContent = x; }
+    if (!t) return say('Connect this computer first, above.');
+    digest(pw).then(function (h) {
+      if (h !== LOCK) return say('That is not the admin password.');
+      var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+      return Promise.all([lockKey(pw, salt).then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(t)); }), window.qrcode || new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'vendor/qrcode.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); })]).then(function (r) {
+        var code = btoa(String.fromCharCode.apply(null, Array.from(salt).concat(Array.from(iv), Array.from(new Uint8Array(r[0]))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        var q = window.qrcode(0, 'L'); q.addData(location.href.split('#')[0] + '#phone=' + code); q.make();
+        $('ph-out').innerHTML = q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+        say('Point your phone’s camera at it and open the link.');
+      });
+    });
+  };
+
+  if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { scope: 'admin.html' }).catch(function () {});
+  if ((store('khy.open') || sstore('khy.open')) && !fresh()) start(); else $('gate-pw').focus();
 })();
 </script>
 </body>

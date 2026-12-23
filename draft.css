@@ -1,4 +1,4 @@
-/* The Drafting tab of the admin page (draft.js): notes, articles, references. Khyal's look: ink on paper,
+/* The Drafting tab of the admin page (draft.js, notes.js): notes, writing, sources. Khyal's look: ink on paper,
    EB Garamond for what is read and written, IBM Plex Mono for labels. */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 button.link { padding: 0; border: 0; background: none; font: inherit; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; cursor: pointer; }
@@ -6,7 +6,7 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 .dn-h { margin: 1.2rem 0 .4rem; font-family: var(--mono); font-size: .72rem; font-weight: 400; color: var(--soft); }
 .empty { color: var(--soft); }
 
-/* what comes up while typing [[ or @ */
+/* what comes up while typing @ */
 .sug { margin: -.1rem 0 .4rem; border: 1px solid var(--ink); background: var(--paper); max-height: 16rem; overflow: auto; }
 .sug button { display: block; width: 100%; border: 0; border-radius: 0; padding: .4rem .6rem; font-family: var(--read); font-size: 1.02rem; text-align: left; }
 .sug button small { margin-left: .6rem; font-family: var(--mono); font-size: .66rem; opacity: .75; }
@@ -17,16 +17,63 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 .w-bar select, .w-hint select, .da-help select { width: auto; max-width: 15rem; font-family: var(--mono); font-size: .76rem; }
 .w-bar .grow { flex: 1; }
 .w-bar button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
-.seg { display: inline-flex; margin-left: .6rem; }
+.seg { display: inline-flex; }
+#w-modes { margin-left: .6rem; }
+.w-bar2 { margin-top: .8rem; }
+.w-bar2[hidden], .z[hidden], .w[hidden] { display: none; }
+#w-state { font-family: var(--mono); font-size: .68rem; color: var(--soft); }
 .seg button { border-radius: 0; }
 .seg button + button { border-left: 0; }
 
-/* writing: the pile of loose thoughts, and the page */
+/* notes: the slip-box */
+.z { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 0 3.4rem; align-items: start; margin-top: 1.2rem; }
+.z textarea { min-height: 0; resize: none; overflow: hidden; line-height: 1.4; }
+.z ::placeholder, #w-add::placeholder { color: var(--soft); font-style: italic; }
+#n-side { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding: .9rem 1rem 1.2rem; background: var(--side); }
+#n-add { border-color: var(--ink); }
+.n-tools { display: flex; gap: .4rem; margin-top: .6rem; }
+.n-tools button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.z button.n-row { display: block; width: 100%; padding: .42rem .5rem .42rem calc(.5rem + var(--deep, 0) * .8rem); border: 0; border-radius: 0; background: none; color: var(--ink); font-family: var(--read); font-size: 1.05rem; line-height: 1.3; text-align: left; }
+.z button.n-row:not([aria-current="true"]):hover:not(:disabled) { background: none; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.z button.n-row[aria-current="true"] { background: var(--ink); color: var(--paper); }
+.n-row b, .w-n b, .n-no { margin-right: .3rem; font-family: var(--mono); font-size: .74rem; font-weight: 400; color: var(--soft); }
+.n-row[aria-current="true"] b { color: inherit; }
+.n-hubs span { font-weight: 600; }
+#n-main { max-width: 42rem; }
+#n-main .n-back { display: none; margin: 0 0 .8rem; }
+.z.open .n-back button.link, .n-foot button.link, .n-link > button.link, .n-used button.link { font-family: var(--mono); font-size: .74rem; color: var(--soft); }
+.n-no { margin: 0; }
+#n-line, #n-body { padding: 0; border: 0; background: none; }
+#n-line { font-size: 1.7rem; line-height: 1.2; }
+#n-body { margin-top: .6rem; font-size: 1.2rem; line-height: 1.6; }
+.n-src { margin: .8rem 0 0; font-family: var(--mono); font-size: .74rem; color: var(--soft); }
+.n-src select { width: auto; max-width: 14rem; font-family: var(--mono); font-size: .76rem; }
+.n-src #n-at { width: 5rem; font-family: var(--mono); font-size: .76rem; }
+.n-file { margin-top: 1.4rem; padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--ink); }
+.n-file h3 { margin: 0; font-size: 1.2rem; font-weight: 400; }
+.n-file > button { margin-top: .7rem; }
+.n-say, .w-say { margin: .3rem 0 .6rem; font-family: var(--mono); font-size: .72rem; line-height: 1.6; color: var(--soft); }
+#n-hits .n-say { margin: .7rem 0 0; }
+.n-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.3rem 0 0; }
+.n-link { padding: .3rem 0 .6rem; border-bottom: 1px solid var(--rule); }
+.n-link + button, #n-links + button, .n-find2 { margin-top: .7rem; }
+.z .n-link .n-row, .z #n-hits .n-row { padding-left: 0; }
+.n-link .why, .n-in { margin: 0; padding: 0 0 .1rem; border: 0; background: none; font-size: 1rem; font-style: italic; color: var(--soft); }
+.n-foot { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: 2rem 0 0; }
+.n-start h2 { margin: 0 0 .6rem; font-size: 1.7rem; font-weight: 400; }
+.n-start ol { margin: 0; padding-left: 1.3rem; }
+.n-start li { margin: 0 0 .5rem; font-size: 1.12rem; line-height: 1.5; }
+.n-start b { font-weight: 600; }
+#n-graph { position: relative; height: 34rem; max-height: 70vh; border: 1px solid var(--rule); }
+.w-n { margin: 0; line-height: 1.3; }
+#w-find { margin-bottom: .1rem; }
+
+/* writing: the notes, and the page */
 .w { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 0 3.4rem; align-items: start; margin-top: 1.2rem; }
 .w textarea { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; resize: none; overflow: hidden; font-size: 1.05rem; line-height: 1.35; }
 .w textarea::placeholder { color: var(--soft); font-style: italic; }
 #w-tray { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding: .9rem 1rem 1.2rem; background: var(--side); }
-#w-tray h2 { margin: 0 0 .5rem; font-size: 1.15rem; font-weight: 400; font-variant-caps: small-caps; letter-spacing: .05em; }
+#w-tray h2 { margin: 1.1rem 0 .5rem; font-size: 1.15rem; font-weight: 400; font-variant-caps: small-caps; letter-spacing: .05em; }
 #w-tray #w-add { padding: .5rem .65rem; border: 1px solid var(--ink); background: var(--paper); }
 #w-tray.aim, #w-end.aim { outline: 1px dashed var(--ink); outline-offset: -4px; }
 .t { margin-top: .5rem; padding: .5rem .65rem .4rem; border: 1px solid var(--rule); background: var(--paper); cursor: grab; }
@@ -121,10 +168,24 @@ button.link:hover:not(:disabled) { background: none; color: var(--ink); text-dec
 @media (max-width: 1150px) { .drf { grid-template-columns: minmax(0, 1fr); } .top { flex-wrap: wrap; gap: 0 1rem; } .top .line { flex-basis: 100%; } .w { gap: 0 2.6rem; } }
 @media (max-width: 800px) {
   .w, .da-ex { display: block; }
-  .seg { margin-left: 0; }
+  #w-modes { margin-left: 0; }
   #w-tray { position: static; max-height: none; margin-top: 2rem; }
   .w { display: flex; flex-direction: column-reverse; align-items: stretch; }
   .grip { display: none; } .top .acts { opacity: 1; }
   .drf-form { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 800px) {
+  .drafting .bar a, .drafting #preview, .drafting #save, .drafting #conn, .drafting #note:not(.err) { display: none; }   /* they belong to the other tabs */
+}
+@media (max-width: 800px) {   /* one thing at a time: the list, or the open note */
+  .z { display: block; }
+  .z.open #n-side, .z:not(.open) #n-main > :not(.n-start) { display: none; }
+  .z:not(.open) .n-start { margin-top: 1.6rem; }
+  #n-side { position: static; max-height: none; margin: 0 -1rem; }
+  #n-main .n-back { display: block; }
+  .z button.n-row { padding-top: .65rem; padding-bottom: .65rem; }
+  .z button.link, .w button.link { min-height: 2.4rem; }
+  #tab-drafting input, #tab-drafting select, #tab-drafting textarea { font-size: max(16px, 1.05rem); }   /* below 16px an iPhone zooms in on the field */
+  #tab-drafting #n-line { font-size: 1.5rem; } #tab-drafting #w-title { font-size: 1.9rem; } #tab-drafting #n-body, #tab-drafting .body, #tab-drafting .jt { font-size: 1.2rem; }
 }
 @media (hover: none) { .top .acts { opacity: 1; } }

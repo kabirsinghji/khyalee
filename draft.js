@@ -1,12 +1,12 @@
-/* Drafting, in Khyal's admin page. One page to write on and a pile of loose thoughts beside it. The page is an outline,
-   a draft or the finished text, whichever is asked for: a point is one line, its paragraph, and the sentence that
+/* Drafting, in Khyal's admin page. Notes is a slip-box after Luhmann's Zettelkasten (notes.js). Write is one page, with those
+   notes beside it. The page is an outline, a draft or the finished text, whichever is asked for: a point is one line, its paragraph, and the sentence that
    connects it to the point before. Then a library of sources with citation styles, and ways out: Word, Markdown, LaTeX,
    Substack, a page to print, or Khyal.
 
-   Everything is kept in data/drafts.json, which the admin page loads and saves beside data/khyal.json. The site never
-   reads it, but anyone who opens that file directly can.
-     { articles: [{ id, title, page: [thought], loose: [thought] }], refs: [CSL-JSON], style }
-     a thought is { id, line, body, join, head }   join: the connecting sentence; head: its line is a heading in the text
+   Everything is kept in data/drafts.json, on the branch named drafts, which the admin page keeps in step between devices. The
+   site never reads it, but anyone who opens that file directly can.
+     { notes: [note, see notes.js], articles: [{ id, title, page: [point], loose: [point] }], refs: [CSL-JSON], style }
+     a point is { id, line, body, join, head, from }   loose: set aside from this piece; from: the note it came from; join: the connecting sentence; head: its line is a heading in the text
 
    In the text:
      [@key]  [@key, p. 45]  [see @a, 12; @b]  cites sources from the library (the same marks Pandoc uses)
@@ -17,10 +17,11 @@
 
    KhyalDraft.mount(api) is called once by the admin page:
      api = { el, data(), site(), changed(), note(kind, text), openPiece(id), freeId(base, list), slug(text) }
-   KhyalDraft.show() when the Drafting tab opens; KhyalDraft.reload() after data/drafts.json loads again. */
+   KhyalDraft.show() when the Drafting tab opens; KhyalDraft.reload() after data/drafts.json
+   loads again or another device changed it; KhyalDraft.status(text) says how saving stands. */
 (function () {
   'use strict';
-  var A, V = { view: 'write', mode: 'draft', art: null, ghost: null, ref: null, ex: 'substack', open: null, ask: null, past: null };
+  var A, V = { view: 'notes', mode: 'draft', art: null, ghost: null, ref: null, ex: 'substack', open: null, ask: null, find: '', undo: null }, N = null;
   var STYLES = [['chicago-notes-bibliography', 'Chicago, notes and bibliography'], ['chicago-author-date', 'Chicago, author-date'], ['apa', 'APA 7'],
     ['modern-language-association', 'MLA 9'], ['harvard-cite-them-right', 'Harvard'], ['nlm-citation-sequence', 'Vancouver']];
   var $ = function (id) { return document.getElementById(id); };
@@ -212,16 +213,18 @@
   /* ------------------------------------------------------------------ the page -- */
   function markup() {
     A.el.innerHTML =
-      '<div class="w-bar"><label class="sr" for="w-pick">Piece</label><select id="w-pick"></select><button type="button" class="quiet" id="w-new">New piece</button>' +
+      '<div class="w-bar"><span class="seg" id="w-tabs" role="group" aria-label="Drafting"><button type="button" data-v="notes">Notes</button><button type="button" data-v="write">Write</button><button type="button" data-v="refs">Sources</button></span><span class="grow"></span><span id="w-state" role="status"></span></div>' +
+      '<div id="dv-notes" class="z"></div>' +
+      '<div class="w-bar w-bar2" id="w-bar2"><label class="sr" for="w-pick">Piece</label><select id="w-pick"></select><button type="button" class="quiet" id="w-new">New piece</button>' +
         '<span class="seg" id="w-modes" role="group" aria-label="How the page is shown"><button type="button" data-m="outline">Outline</button><button type="button" data-m="draft">Draft</button><button type="button" data-m="read">Read</button></span>' +
-        '<span class="grow"></span><button type="button" class="quiet" id="w-src">Sources</button><button type="button" class="quiet" id="w-exp">Export</button></div>' +
-      /* writing: the pile, and the page */
+        '<span class="grow"></span><button type="button" class="quiet" id="w-exp">Export</button></div>' +
+      /* writing: the notes, and the page */
       '<div id="dv-write" class="w">' +
-        '<aside id="w-tray"><h2>Loose thoughts</h2><label class="sr" for="w-add">A new thought</label><textarea id="w-add" rows="2" placeholder="What are you thinking? Enter keeps it."></textarea><div id="w-loose"></div></aside>' +
+        '<aside id="w-tray"><label class="sr" for="w-add">A new thought</label><textarea id="w-add" rows="2" enterkeyhint="done" placeholder="A thought for later? Enter puts it in the inbox."></textarea><div id="w-loose"></div><h2>Notes</h2><label class="sr" for="w-find">Search notes</label><input type="text" id="w-find" placeholder="Search" autocomplete="off"><div id="w-notes"></div></aside>' +
         '<div id="w-main"><label class="sr" for="w-title">Title</label><textarea id="w-title" rows="1" placeholder="Title"></textarea>' +
           '<p class="w-hint"><span id="w-hint"></span> <label class="sr" for="w-style">Citation style</label><select id="w-style"></select></p><div id="w-page"></div>' +
           '<p class="w-foot"><span id="w-count"></span> <button type="button" class="link" id="w-del">Delete this piece</button></p>' +
-          '<p class="w-foot">Press Save changes above to keep your writing. It is stored in data/drafts.json: the site never shows it, but anyone who opens that file can read it.</p></div></div>' +
+          '</div></div>' +
       /* export */
       '<div id="dv-export" class="da-ex" hidden><div class="da-exl"><p class="dn-h">Export the piece</p><div id="ex-opts"></div><p class="da-help"><label for="ex-style">Citation style</label> <select id="ex-style"></select></p></div>' +
         '<div class="da-exr"><div class="da-exbar"><span id="ex-what"></span><span id="ex-secbox" hidden><label for="ex-sec">Into the section</label> <select id="ex-sec"></select></span><button type="button" class="primary" id="ex-go"></button></div><p class="note" id="ex-note" role="status"></p><div id="ex-prev" class="da-prev"></div></div></div>' +
@@ -241,23 +244,24 @@
 
   function view(v) {
     V.view = v; hideSug();
-    $('dv-write').hidden = v !== 'write'; $('dv-export').hidden = v !== 'export'; $('dv-refs').hidden = v !== 'refs';
+    $('dv-notes').hidden = v !== 'notes'; $('w-bar2').hidden = v !== 'write' && v !== 'export'; $('dv-write').hidden = v !== 'write'; $('dv-export').hidden = v !== 'export'; $('dv-refs').hidden = v !== 'refs';
     draw();
   }
   function draw() {
     if (!A.data()) return;
     drawBar();
-    if (V.view === 'write') drawWrite(); else if (V.view === 'export') drawExport(); else drawRefs();
+    if (V.view === 'notes') N.draw(); else if (V.view === 'write') drawWrite(); else if (V.view === 'export') drawExport(); else drawRefs();
   }
   function drawBar() {
     var a = art(), list = D().articles, all = list.indexOf(a) < 0 ? list.concat([a]) : list;
     $('w-pick').innerHTML = all.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x === a ? ' selected' : '') + '>' + esc(x.title || 'Untitled') + '</option>'; }).join('');
     [].forEach.call($('w-modes').children, function (b) { b.setAttribute('aria-pressed', V.view === 'write' && b.getAttribute('data-m') === V.mode); });
-    $('w-src').setAttribute('aria-pressed', V.view === 'refs'); $('w-exp').setAttribute('aria-pressed', V.view === 'export');
+    [].forEach.call($('w-tabs').children, function (b) { var v = b.getAttribute('data-v'); b.setAttribute('aria-pressed', v === V.view || (v === 'write' && V.view === 'export')); });
+    $('w-exp').setAttribute('aria-pressed', V.view === 'export');
   }
 
   /* ------------------------------------------------------------------ writing -- */
-  var HINT = { outline: 'One point a line. Enter starts the next. Drag to reorder, or drag a thought in from the pile.',
+  var HINT = { outline: 'One point a line. Enter starts the next. Drag to reorder, or drag a note in.',
     draft: 'Write each point out in full. Between two points, say how one leads to the next. For a page number, type it after the source: [@key, 45].',
     read: 'As a reader would see it. Press a paragraph to go back and change it. Set in' };
   var LINKS = ['But', 'So', 'Because of this,', 'For example,', 'In the same way,', 'To see why,'];
@@ -267,7 +271,8 @@
     var a = art(), m = V.mode, page = $('w-page');
     if (document.activeElement !== $('w-title')) $('w-title').value = a.title;
     $('w-hint').textContent = HINT[m]; $('w-style').hidden = m !== 'read'; styleSelect($('w-style'));
-    $('w-loose').innerHTML = a.loose.map(function (t) {
+    drawTray();
+    $('w-loose').innerHTML = (a.loose.length ? '<h2>Set aside from this piece</h2>' : '') + a.loose.map(function (t) {
       var on = V.open === t.id;
       return '<div class="t" draggable="true" data-id="' + esc(t.id) + '">' + field(t, 'line', 'line', 'A thought', 'Thought') + (on ? field(t, 'body', 'more', 'Write as much as you like. It comes with the thought.', 'More of this thought') : t.body ? '<p class="w-more">' + esc(t.body.length > 90 ? t.body.slice(0, 88) + '…' : t.body) + '</p>' : '') +
         '<div class="acts">' + press('place', t, 'Put on the page') + press('open', t, on ? 'Close' : 'Write more') + press('drop', t, 'Delete') + '</div></div>';
@@ -280,10 +285,15 @@
         return join + '<div class="it' + (t.head ? ' head' : '') + '" data-id="' + esc(t.id) + '"><span class="grip" draggable="true" title="Drag to move" aria-hidden="true">⠿</span><div class="top">' + field(t, 'line', 'line', 'The point', 'Point ' + (i + 1)) +
           '<span class="acts">' + (m === 'draft' ? press('cite', t, 'Cite') + press('note', t, 'Footnote') : '') + press('up', t, 'Up') + press('down', t, 'Down') + press('head', t, t.head ? 'Not a heading' : 'Heading') + press('aside', t, 'Set aside') + '</span></div>' +
           (m === 'draft' ? field(t, 'body', 'body', 'Say it in full…', 'Paragraph ' + (i + 1)) : '') + '</div>';
-      }).join('') + '<div id="w-end">' + (a.page.length ? 'Drop a thought here, or ' : 'Start here: drop a thought, or ') + '<button type="button" class="link" data-a="add">' + (a.page.length ? 'add a point' : 'write your first point') + '</button>.</div>';
+      }).join('') + '<div id="w-end">' + (a.page.length ? 'Drop a note here, or ' : 'Start here: drop a note, or ') + '<button type="button" class="link" data-a="add">' + (a.page.length ? 'add a point' : 'write your first point') + '</button>.</div>';
     }
     [].forEach.call($('dv-write').querySelectorAll('textarea'), grow);
     tally();
+  }
+  function drawTray() {   /* the notes that are not on this page yet */
+    var on = art().page.concat(art().loose).map(function (t) { return t.from; }), list = N.list(V.find).filter(function (n) { return on.indexOf(n.id) < 0; });
+    $('w-notes').innerHTML = list.map(function (n) { return '<div class="t" draggable="true" data-note="' + esc(n.id) + '"><p class="w-n">' + N.row(n) + '</p><div class="acts"><button type="button" class="link" data-a="bring" data-id="' + esc(n.id) + '">Put on the page</button><button type="button" class="link" data-a="see" data-id="' + esc(n.id) + '">Open</button></div></div>'; }).join('') ||
+      '<p class="w-say">' + (V.find ? 'No note has those words.' : D().notes.length ? 'Every note is on the page.' : 'Your notes show up here.') + '</p>';
   }
   function drawRead() {
     var a = art(), id = styleId(), page = $('w-page'), list = paras(a, true);
@@ -299,6 +309,16 @@
   function spotIn(t, f) { return $('w-page').querySelector('textarea[data-id="' + t.id + '"][data-f="' + f + '"]'); }
   function into(t, f) { var e = t && spotIn(t, f); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }
   function thought(line) { return { id: uid('t'), line: line, body: '' }; }
+  function point(n) {   /* a note, as a point on the page: its own copy of the words, with the source cited */
+    var body = String(n.body || '').trim();
+    return { id: uid('t'), line: n.line, body: body + (n.src ? (body ? ' ' : '') + '[@' + n.src + (n.at ? ', ' + n.at : '') + ']' : ''), from: n.id };
+  }
+  function place(notes) {
+    var a = art(), on = a.page.map(function (t) { return t.from; }), go = notes.filter(function (n) { return on.indexOf(n.id) < 0; }), where = a.title ? '“' + a.title + '”' : 'your untitled piece';
+    if (!go.length) return tell('Already on the page of ' + where + '.');
+    remember(); go.forEach(function (n) { a.page.push(point(n)); });
+    changed(); draw(); tell((go.length > 1 ? go.length + ' notes are' : 'It is') + ' now on the page of ' + where + '.', true);
+  }
   function find(id) { var a = art(); return a.page.concat(a.loose).filter(function (t) { return t.id === id; })[0]; }
   function move(t, to, at) {   /* a thought to a place on the page or in the pile, from wherever it is */
     var a = art();
@@ -306,7 +326,10 @@
     a[to].splice(at, 0, t);
   }
   var told = 0;
-  function remember() { V.past = JSON.stringify(art()); }
+  function remember() {   /* how things stand, for Undo */
+    var id = art().id, a = JSON.stringify(art()), n = JSON.stringify(D().notes);
+    V.undo = function () { var x = D().articles.filter(function (y) { return y.id === id; })[0], was = JSON.parse(a); if (x) { x.page = was.page; x.loose = was.loose; } D().notes = JSON.parse(n); };
+  }
   function tell(msg, undo) {
     clearTimeout(told); $('w-told').innerHTML = esc(msg) + (undo ? '<button type="button" class="link" id="w-undo">Undo</button>' : ''); $('w-told').hidden = false;
     told = setTimeout(function () { $('w-told').hidden = true; }, 7000);
@@ -318,6 +341,8 @@
   }
   function act(k, id, b) {
     var a = art(), t = find(id), i = a.page.indexOf(t);
+    if (k === 'bring') return place([N.by(id)]);
+    if (k === 'see') { view('notes'); return N.open(id); }
     if (k === 'cite' || k === 'note') {
       var e = document.activeElement; if (!e || e.getAttribute('data-id') !== id || e.getAttribute('data-f') !== 'body') { into(t, 'body'); e = spotIn(t, 'body'); }
       if (k === 'note') return put(e, '^[', ']');
@@ -383,7 +408,7 @@
     ['pdf', 'PDF', 'Opens the piece as a page to print or save as PDF, with the notes at the end.', 'Open the page to print'],
     ['md', 'Markdown and BibTeX', 'Plain text with [@key] citations, a .bib of the sources and the style: for Obsidian, Pandoc or Zotero.', 'Download .zip'],
     ['tex', 'LaTeX and BibTeX', 'For Overleaf: \\autocite and a .bib of the sources you cited.', 'Download .zip'],
-    ['khyal', 'Publish on Khyal', 'Becomes a piece in the section you pick, with its footnotes and bibliography. Your outline and loose thoughts stay here.', 'Publish']];
+    ['khyal', 'Publish on Khyal', 'Becomes a piece in the section you pick, with its footnotes and bibliography. Your notes and outline stay here.', 'Publish']];
   function drawExport() {
     var a = art();
     $('ex-opts').innerHTML = EX.map(function (x) { return '<button type="button" class="ex" data-ex="' + x[0] + '" aria-pressed="' + (x[0] === V.ex) + '"><span>' + x[1] + '</span><small>' + esc(x[2]) + '</small></button>'; }).join('');
@@ -712,8 +737,8 @@
     ['issued', 'Year (or year-month-day)', 'text'], ['volume', 'Volume', 'text'], ['issue', 'Issue', 'text'], ['page', 'Pages', 'text'], ['edition', 'Edition', 'text'], ['DOI', 'DOI', 'text'], ['ISBN', 'ISBN', 'text'], ['URL', 'Link', 'text']];
   var KINDS = [['book', 'Book'], ['article-journal', 'Journal article'], ['chapter', 'Chapter in a book'], ['thesis', 'Thesis'], ['report', 'Report'], ['paper-conference', 'Conference paper'], ['webpage', 'Web page'], ['manuscript', 'Manuscript'], ['article-newspaper', 'Newspaper article'], ['article-magazine', 'Magazine article'], ['article', 'Other']];
   function citedIn(k) {
-    var a = D().articles.filter(function (x) { return cited(texts(x)).indexOf(k) > -1; }).length;
-    return a ? plural(a, 'piece') : 'not yet';
+    var a = D().articles.filter(function (x) { return cited(texts(x)).indexOf(k) > -1; }).length, n = D().notes.filter(function (x) { return x.src === k || cited(x.body).indexOf(k) > -1; }).length;
+    return [a ? plural(a, 'piece') : '', n ? plural(n, 'note') : ''].filter(Boolean).join(', ') || 'not yet';
   }
   function drawStyles() {   /* in place where it can be: a button redrawn under the pointer loses its click */
     var id = styleId(), list = STYLES.concat(builtIn(id) ? [] : [[id, styleName(id)]]), box = $('r-styles');
@@ -754,6 +779,7 @@
   }
   function rekey(from, to) {   /* a source took a new key: the citations follow */
     var re = new RegExp('(^|[\\s\\[;-])@' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w:.\\-]*[\\w])', 'g');
+    D().notes.forEach(function (n) { n.body = n.body.replace(re, '$1@' + to); if (n.src === from) n.src = to; });
     D().articles.forEach(function (a) { a.page.concat(a.loose).forEach(function (t) { ['body', 'join'].forEach(function (f) { if (t[f]) t[f] = t[f].replace(re, '$1@' + to); }); }); });
   }
 
@@ -762,15 +788,21 @@
     SUG.box = $('sug');
     SUG.box.addEventListener('mousedown', function (ev) { ev.preventDefault(); });   /* keep the caret where it is */
     SUG.box.addEventListener('click', function (ev) { var b = ev.target.closest('.sug-i'); if (b) takeSug(+b.getAttribute('data-i')); });
+    N = window.KhyalNotes.mount($('dv-notes'), { data: D, changed: changed, esc: esc, uid: uid, grow: grow, tell: tell, remember: remember, suggest: suggest, sugKeys: sugKeys, place: place,
+      sourceName: function (k) { var r = refs()[k]; return family(r) + ' ' + year(r); },
+      usedIn: function (n) { return D().articles.filter(function (a) { return a.page.concat(a.loose).some(function (t) { return t.from === n.id; }); }); },
+      openPiece: function (id) { V.art = id; view('write'); } });
+    $('dv-notes').addEventListener('focusout', function (ev) { if (ev.target === SUG.field) hideSug(); });
+    $('w-tabs').addEventListener('click', function (ev) { var b = ev.target.closest('[data-v]'); if (b) { if (b.getAttribute('data-v') === 'notes' && V.view === 'notes') N.open(null); else view(b.getAttribute('data-v')); } });
+    $('w-find').addEventListener('input', function () { V.find = this.value; drawTray(); });
     /* writing */
-    $('w-pick').onchange = function () { V.art = this.value; V.open = null; view(V.view === 'refs' ? 'write' : V.view); };
+    $('w-pick').onchange = function () { V.art = this.value; V.open = null; view(V.view); };
     $('w-new').onclick = function () { V.ghost = null; V.art = null; V.open = null; blank(); V.art = V.ghost.id; view('write'); if (V.mode === 'read') { V.mode = 'draft'; draw(); } $('w-title').focus(); };
     $('w-modes').addEventListener('click', function (ev) { var b = ev.target.closest('[data-m]'); if (b) { V.mode = b.getAttribute('data-m'); view('write'); } });
-    $('w-src').onclick = function () { view(V.view === 'refs' ? 'write' : 'refs'); };
     $('w-exp').onclick = function () { view(V.view === 'export' ? 'write' : 'export'); };
     $('w-style').onchange = $('ex-style').onchange = function () { setStyle(this.value); };
-    $('w-del').onclick = function () { var a = art(); if (!confirm('Delete “' + (a.title || 'Untitled') + '” and its loose thoughts?')) return; D().articles = D().articles.filter(function (x) { return x !== a; }); V.art = V.ghost = null; changed(); draw(); };
-    $('w-told').addEventListener('click', function (ev) { if (ev.target.id !== 'w-undo') return; var a = art(), was = JSON.parse(V.past); a.page = was.page; a.loose = was.loose; $('w-told').hidden = true; changed(); drawWrite(); });
+    $('w-del').onclick = function () { var a = art(); if (!confirm('Delete “' + (a.title || 'Untitled') + '” and what is set aside from it? Your notes stay.')) return; D().articles = D().articles.filter(function (x) { return x !== a; }); V.art = V.ghost = null; changed(); draw(); };
+    $('w-told').addEventListener('click', function (ev) { if (ev.target.id !== 'w-undo') return; V.undo(); $('w-told').hidden = true; changed(); draw(); });
     var W = $('dv-write');
     W.addEventListener('mousedown', function (ev) { if (ev.target.closest('[data-a="cite"], [data-a="note"]')) ev.preventDefault(); });   /* keep the caret where it is */
     W.addEventListener('click', function (ev) {
@@ -790,7 +822,7 @@
       var e = ev.target; if (ev.isComposing) return;
       sugKeys(ev); if (ev.defaultPrevented) return;
       if (e.id === 'w-title' && ev.key === 'Enter') { ev.preventDefault(); return; }
-      if (e.id === 'w-add' && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); if (e.value.trim()) { art().loose.unshift(thought(e.value.trim())); e.value = ''; changed(); drawWrite(); } return; }
+      if (e.id === 'w-add' && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); if (e.value.trim()) { N.add(e.value.trim()); e.value = ''; drawTray(); } return; }
       if (e.getAttribute('data-f') !== 'line') return;
       var a = art(), t = find(e.getAttribute('data-id')), i = a.page.indexOf(t);
       if (ev.key === 'Enter') {
@@ -813,6 +845,7 @@
     }
     W.addEventListener('dragstart', function (ev) {
       var x = ev.target.closest && ev.target.closest('.t, .grip'); if (!x) return;
+      if (x.hasAttribute('data-note')) { held = point(N.by(x.getAttribute('data-note'))); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', held.line); return; }
       var row = x.closest('[data-id]'); held = find(row.getAttribute('data-id')); ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', held.line);
       if (x !== row) ev.dataTransfer.setDragImage(row, 10, 10);
     });
@@ -821,7 +854,7 @@
     W.addEventListener('drop', function (ev) {
       var s = held && spot(ev), t = held, a = art(); held = null; aim(null); if (!s) return;
       ev.preventDefault();
-      if (s.tray) { if (a.loose.indexOf(t) > -1) return; remember(); move(t, 'loose', 0); tell('Set aside, with everything you wrote in it.', true); }
+      if (s.tray) { if (a.page.indexOf(t) < 0) return; remember(); move(t, 'loose', 0); tell('Set aside, with everything you wrote in it.', true); }
       else if (s.end) move(t, 'page', a.page.length);
       else { var on = find(s.it.getAttribute('data-id')); if (on === t) return; move(t, 'page', a.page.length); a.page.pop(); a.page.splice(a.page.indexOf(on) + (s.after ? 1 : 0), 0, t); }
       changed(); drawWrite();
@@ -865,7 +898,15 @@
 
   window.KhyalDraft = {
     mount: function (api) { A = api; markup(); wire(); },
-    show: function () { if (!A.data()) return; ready(styleId()).catch(function () {}); draw(); },
-    reload: function () { V.art = V.ghost = V.ref = V.open = null; if (!A.el.hidden) draw(); }
+    show: function () { if (!A.data()) return; ready(styleId()).catch(function () {}); view(V.view); },
+    reload: function () {
+      N.tidy(); if (A.el.hidden) return;
+      var e = document.activeElement, mine = A.el.contains(e) && /^(TEXTAREA|INPUT)$/.test(e.tagName), at = mine && [e.selectionStart, e.selectionEnd, e.value];   /* keep the place of someone who is writing */
+      draw();
+      if (!mine || e.isConnected) return;
+      var again = e.id ? $(e.id) : A.el.querySelector(e.hasAttribute('data-why') ? '[data-why="' + e.getAttribute('data-why') + '"]' : '[data-id="' + e.getAttribute('data-id') + '"][data-f="' + e.getAttribute('data-f') + '"]');
+      if (again) { again.focus(); if (again.value === at[2]) again.setSelectionRange(at[0], at[1]); }
+    },
+    status: function (t) { $('w-state').textContent = t; }
   };
 })();
