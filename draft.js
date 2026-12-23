@@ -1,11 +1,11 @@
-/* Drafting, in Khyal's admin page. Notes is a slip-box after Luhmann's Zettelkasten (notes.js). Write is one page, with those
-   notes beside it. The page is an outline, a draft or the finished text, whichever is asked for: a point is one line, its paragraph, and the sentence that
+/* Drafting, in Khyal's admin page. The Zibaldone is one running book of entries, laid out like mail (notes.js).
+   Write is one page, with those entries beside it. The page is an outline, a draft or the finished text, whichever is asked for: a point is one line, its paragraph, and the sentence that
    connects it to the point before. Then a library of sources with citation styles, and ways out: Word, Markdown, LaTeX,
    Substack, a page to print, or Khyal.
 
    Everything is kept in data/drafts.json, on the branch named drafts, which the admin page keeps in step between devices. The
    site never reads it, but anyone who opens that file directly can.
-     { notes: [note, see notes.js], articles: [{ id, title, page: [point], loose: [point] }], refs: [CSL-JSON], style }
+     { notes: [entry, see notes.js], articles: [{ id, title, page: [point], loose: [point] }], refs: [CSL-JSON], style }
      a point is { id, line, body, join, head, from }   loose: set aside from this piece; from: the note it came from; join: the connecting sentence; head: its line is a heading in the text
 
    In the text:
@@ -213,14 +213,14 @@
   /* ------------------------------------------------------------------ the page -- */
   function markup() {
     A.el.innerHTML =
-      '<div class="w-bar"><span class="seg" id="w-tabs" role="group" aria-label="Drafting"><button type="button" data-v="notes">Notes</button><button type="button" data-v="write">Write</button><button type="button" data-v="refs">Sources</button></span><span class="grow"></span><span id="w-state" role="status"></span></div>' +
+      '<div class="w-bar"><span class="seg" id="w-tabs" role="group" aria-label="Drafting"><button type="button" data-v="notes">Zibaldone</button><button type="button" data-v="write">Write</button><button type="button" data-v="refs">Sources</button></span><span class="grow"></span><span id="w-state" role="status"></span></div>' +
       '<div id="dv-notes" class="z"></div>' +
       '<div class="w-bar w-bar2" id="w-bar2"><label class="sr" for="w-pick">Piece</label><select id="w-pick"></select><button type="button" class="quiet" id="w-new">New piece</button>' +
         '<span class="seg" id="w-modes" role="group" aria-label="How the page is shown"><button type="button" data-m="outline">Outline</button><button type="button" data-m="draft">Draft</button><button type="button" data-m="read">Read</button></span>' +
         '<span class="grow"></span><button type="button" class="quiet" id="w-exp">Export</button></div>' +
       /* writing: the notes, and the page */
       '<div id="dv-write" class="w">' +
-        '<aside id="w-tray"><label class="sr" for="w-add">A new thought</label><textarea id="w-add" rows="2" enterkeyhint="done" placeholder="A thought for later? Enter puts it in the inbox."></textarea><div id="w-loose"></div><h2>Notes</h2><label class="sr" for="w-find">Search notes</label><input type="text" id="w-find" placeholder="Search" autocomplete="off"><div id="w-notes"></div></aside>' +
+        '<aside id="w-tray"><label class="sr" for="w-add">A new thought</label><textarea id="w-add" rows="2" enterkeyhint="done" placeholder="A thought for later? Enter puts it in the Zibaldone."></textarea><div id="w-loose"></div><h2>Zibaldone</h2><label class="sr" for="w-find">Search the Zibaldone</label><input type="text" id="w-find" placeholder="Search" autocomplete="off"><div id="w-notes"></div></aside>' +
         '<div id="w-main"><label class="sr" for="w-title">Title</label><textarea id="w-title" rows="1" placeholder="Title"></textarea>' +
           '<p class="w-hint"><span id="w-hint"></span> <label class="sr" for="w-style">Citation style</label><select id="w-style"></select></p><div id="w-page"></div>' +
           '<p class="w-foot"><span id="w-count"></span> <button type="button" class="link" id="w-del">Delete this piece</button></p>' +
@@ -261,7 +261,7 @@
   }
 
   /* ------------------------------------------------------------------ writing -- */
-  var HINT = { outline: 'One point a line. Enter starts the next. Drag to reorder, or drag a note in.',
+  var HINT = { outline: 'One point a line. Enter starts the next. Drag to reorder, or drag an entry in.',
     draft: 'Write each point out in full. Between two points, say how one leads to the next. For a page number, type it after the source: [@key, 45].',
     read: 'As a reader would see it. Press a paragraph to go back and change it. Set in' };
   var LINKS = ['But', 'So', 'Because of this,', 'For example,', 'In the same way,', 'To see why,'];
@@ -285,7 +285,7 @@
         return join + '<div class="it' + (t.head ? ' head' : '') + '" data-id="' + esc(t.id) + '"><span class="grip" draggable="true" title="Drag to move" aria-hidden="true">⠿</span><div class="top">' + field(t, 'line', 'line', 'The point', 'Point ' + (i + 1)) +
           '<span class="acts">' + (m === 'draft' ? press('cite', t, 'Cite') + press('note', t, 'Footnote') : '') + press('up', t, 'Up') + press('down', t, 'Down') + press('head', t, t.head ? 'Not a heading' : 'Heading') + press('aside', t, 'Set aside') + '</span></div>' +
           (m === 'draft' ? field(t, 'body', 'body', 'Say it in full…', 'Paragraph ' + (i + 1)) : '') + '</div>';
-      }).join('') + '<div id="w-end">' + (a.page.length ? 'Drop a note here, or ' : 'Start here: drop a note, or ') + '<button type="button" class="link" data-a="add">' + (a.page.length ? 'add a point' : 'write your first point') + '</button>.</div>';
+      }).join('') + '<div id="w-end">' + (a.page.length ? 'Drop an entry here, or ' : 'Start here: drop an entry, or ') + '<button type="button" class="link" data-a="add">' + (a.page.length ? 'add a point' : 'write your first point') + '</button>.</div>';
     }
     [].forEach.call($('dv-write').querySelectorAll('textarea'), grow);
     tally();
@@ -293,7 +293,7 @@
   function drawTray() {   /* the notes that are not on this page yet */
     var on = art().page.concat(art().loose).map(function (t) { return t.from; }), list = N.list(V.find).filter(function (n) { return on.indexOf(n.id) < 0; });
     $('w-notes').innerHTML = list.map(function (n) { return '<div class="t" draggable="true" data-note="' + esc(n.id) + '"><p class="w-n">' + N.row(n) + '</p><div class="acts"><button type="button" class="link" data-a="bring" data-id="' + esc(n.id) + '">Put on the page</button><button type="button" class="link" data-a="see" data-id="' + esc(n.id) + '">Open</button></div></div>'; }).join('') ||
-      '<p class="w-say">' + (V.find ? 'No note has those words.' : D().notes.length ? 'Every note is on the page.' : 'Your notes show up here.') + '</p>';
+      '<p class="w-say">' + (V.find ? 'Nothing has those words.' : D().notes.length ? 'Every entry is on the page.' : 'What you gather in the Zibaldone shows up here.') + '</p>';
   }
   function drawRead() {
     var a = art(), id = styleId(), page = $('w-page'), list = paras(a, true);
@@ -309,15 +309,17 @@
   function spotIn(t, f) { return $('w-page').querySelector('textarea[data-id="' + t.id + '"][data-f="' + f + '"]'); }
   function into(t, f) { var e = t && spotIn(t, f); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }
   function thought(line) { return { id: uid('t'), line: line, body: '' }; }
-  function point(n) {   /* a note, as a point on the page: its own copy of the words, with the source cited */
-    var body = String(n.body || '').trim();
-    return { id: uid('t'), line: n.line, body: body + (n.src ? (body ? ' ' : '') + '[@' + n.src + (n.at ? ', ' + n.at : '') + ']' : ''), from: n.id };
+  function point(n) {   /* an entry, as a point on the page: its own copy of the words, what one thinks first, then what was found with its source cited */
+    var found = String(n.body || '').trim(), mine = String(n.mine || '').trim();
+    if (n.src) found += (found ? ' ' : '') + '[@' + n.src + (n.at ? ', ' + n.at : '') + ']';
+    return { id: uid('t'), line: n.line || (mine && mine.length < 120 ? mine : N.name(n)), body: [mine, found].filter(Boolean).join(' '), from: n.id };
   }
-  function place(notes) {
+  function place(notes, title) {   /* entries onto the page of the piece in hand, or of one with this title */
+    if (title) { var old = D().articles.filter(function (x) { return low(x.title) === low(title); })[0]; if (old) V.art = old.id; else { V.ghost = V.art = null; blank().title = title; } view('write'); }
     var a = art(), on = a.page.map(function (t) { return t.from; }), go = notes.filter(function (n) { return on.indexOf(n.id) < 0; }), where = a.title ? '“' + a.title + '”' : 'your untitled piece';
     if (!go.length) return tell('Already on the page of ' + where + '.');
     remember(); go.forEach(function (n) { a.page.push(point(n)); });
-    changed(); draw(); tell((go.length > 1 ? go.length + ' notes are' : 'It is') + ' now on the page of ' + where + '.', true);
+    changed(); draw(); tell((go.length > 1 ? go.length + ' entries are' : 'It is') + ' now on the page of ' + where + '.', true);
   }
   function find(id) { var a = art(); return a.page.concat(a.loose).filter(function (t) { return t.id === id; })[0]; }
   function move(t, to, at) {   /* a thought to a place on the page or in the pile, from wherever it is */
@@ -408,7 +410,7 @@
     ['pdf', 'PDF', 'Opens the piece as a page to print or save as PDF, with the notes at the end.', 'Open the page to print'],
     ['md', 'Markdown and BibTeX', 'Plain text with [@key] citations, a .bib of the sources and the style: for Obsidian, Pandoc or Zotero.', 'Download .zip'],
     ['tex', 'LaTeX and BibTeX', 'For Overleaf: \\autocite and a .bib of the sources you cited.', 'Download .zip'],
-    ['khyal', 'Publish on Khyal', 'Becomes a piece in the section you pick, with its footnotes and bibliography. Your notes and outline stay here.', 'Publish']];
+    ['khyal', 'Publish on Khyal', 'Becomes a piece in the section you pick, with its footnotes and bibliography. Your Zibaldone and outline stay here.', 'Publish']];
   function drawExport() {
     var a = art();
     $('ex-opts').innerHTML = EX.map(function (x) { return '<button type="button" class="ex" data-ex="' + x[0] + '" aria-pressed="' + (x[0] === V.ex) + '"><span>' + x[1] + '</span><small>' + esc(x[2]) + '</small></button>'; }).join('');
@@ -737,8 +739,8 @@
     ['issued', 'Year (or year-month-day)', 'text'], ['volume', 'Volume', 'text'], ['issue', 'Issue', 'text'], ['page', 'Pages', 'text'], ['edition', 'Edition', 'text'], ['DOI', 'DOI', 'text'], ['ISBN', 'ISBN', 'text'], ['URL', 'Link', 'text']];
   var KINDS = [['book', 'Book'], ['article-journal', 'Journal article'], ['chapter', 'Chapter in a book'], ['thesis', 'Thesis'], ['report', 'Report'], ['paper-conference', 'Conference paper'], ['webpage', 'Web page'], ['manuscript', 'Manuscript'], ['article-newspaper', 'Newspaper article'], ['article-magazine', 'Magazine article'], ['article', 'Other']];
   function citedIn(k) {
-    var a = D().articles.filter(function (x) { return cited(texts(x)).indexOf(k) > -1; }).length, n = D().notes.filter(function (x) { return x.src === k || cited(x.body).indexOf(k) > -1; }).length;
-    return [a ? plural(a, 'piece') : '', n ? plural(n, 'note') : ''].filter(Boolean).join(', ') || 'not yet';
+    var a = D().articles.filter(function (x) { return cited(texts(x)).indexOf(k) > -1; }).length, n = D().notes.filter(function (x) { return x.src === k || cited(x.body + ' ' + (x.mine || '')).indexOf(k) > -1; }).length;
+    return [a ? plural(a, 'piece') : '', n ? plural(n, 'entry', 'entries') : ''].filter(Boolean).join(', ') || 'not yet';
   }
   function drawStyles() {   /* in place where it can be: a button redrawn under the pointer loses its click */
     var id = styleId(), list = STYLES.concat(builtIn(id) ? [] : [[id, styleName(id)]]), box = $('r-styles');
@@ -779,7 +781,7 @@
   }
   function rekey(from, to) {   /* a source took a new key: the citations follow */
     var re = new RegExp('(^|[\\s\\[;-])@' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w:.\\-]*[\\w])', 'g');
-    D().notes.forEach(function (n) { n.body = n.body.replace(re, '$1@' + to); if (n.src === from) n.src = to; });
+    D().notes.forEach(function (n) { ['body', 'mine'].forEach(function (f) { if (n[f]) n[f] = n[f].replace(re, '$1@' + to); }); if (n.src === from) n.src = to; });
     D().articles.forEach(function (a) { a.page.concat(a.loose).forEach(function (t) { ['body', 'join'].forEach(function (f) { if (t[f]) t[f] = t[f].replace(re, '$1@' + to); }); }); });
   }
 
@@ -801,7 +803,7 @@
     $('w-modes').addEventListener('click', function (ev) { var b = ev.target.closest('[data-m]'); if (b) { V.mode = b.getAttribute('data-m'); view('write'); } });
     $('w-exp').onclick = function () { view(V.view === 'export' ? 'write' : 'export'); };
     $('w-style').onchange = $('ex-style').onchange = function () { setStyle(this.value); };
-    $('w-del').onclick = function () { var a = art(); if (!confirm('Delete “' + (a.title || 'Untitled') + '” and what is set aside from it? Your notes stay.')) return; D().articles = D().articles.filter(function (x) { return x !== a; }); V.art = V.ghost = null; changed(); draw(); };
+    $('w-del').onclick = function () { var a = art(); if (!confirm('Delete “' + (a.title || 'Untitled') + '” and what is set aside from it? Your Zibaldone stays.')) return; D().articles = D().articles.filter(function (x) { return x !== a; }); V.art = V.ghost = null; changed(); draw(); };
     $('w-told').addEventListener('click', function (ev) { if (ev.target.id !== 'w-undo') return; V.undo(); $('w-told').hidden = true; changed(); draw(); });
     var W = $('dv-write');
     W.addEventListener('mousedown', function (ev) { if (ev.target.closest('[data-a="cite"], [data-a="note"]')) ev.preventDefault(); });   /* keep the caret where it is */

@@ -85,7 +85,7 @@ textarea.long { min-height: 22rem; }
 .narrow p, .narrow li { font-size: 1.02rem; line-height: 1.5; }
 @media (max-width: 800px) { .two { display: block; } .two > form { margin-top: 2rem; } .row { display: block; } }
 </style>
-<link rel="stylesheet" href="draft.css?v=3"><!-- after the page's own rules, so the Drafting tab's narrower ones win a tie -->
+<link rel="stylesheet" href="draft.css?v=4"><!-- after the page's own rules, so the Drafting tab's narrower ones win a tie -->
 </head>
 <body>
 <div class="wrap locked">
@@ -137,7 +137,7 @@ textarea.long { min-height: 22rem; }
   </section>
 
   <section id="tab-settings" class="narrow" hidden>
-    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later. Notes, writing and sources from Drafting save themselves, to <code>data/drafts.json</code> on the branch named <code>drafts</code>. The site never shows them, though anyone who opens that file directly can read them.</p>
+    <p>Saving commits <code>data/khyal.json</code> to the <code>khyalee</code> repository. The site shows the change about a minute later. The Zibaldone, writing and sources in Drafting save themselves, to <code>data/drafts.json</code> on the branch named <code>drafts</code>. The site never shows them, though anyone who opens that file directly can read them.</p>
     <p>This page uses the same GitHub access token as the main site&rsquo;s admin page. If one is already saved on this device it is filled in below, but GitHub has to allow it on this repository too:</p>
     <ol>
       <li>Open <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub &rarr; Settings &rarr; Fine-grained tokens</a> and open your token, or make a new one.</li>
@@ -155,7 +155,7 @@ textarea.long { min-height: 22rem; }
     <button type="button" class="quiet" id="forget">Forget the token</button>
 
     <h2>On your phone</h2>
-    <p>Once this computer is connected, make a code and scan it with your phone&rsquo;s camera. The phone then opens Drafting with the same notes.</p>
+    <p>Once this computer is connected, make a code and scan it with your phone&rsquo;s camera. The phone then opens your Zibaldone, the same one.</p>
     <ol>
       <li>Type the admin password and press Make a code.</li>
       <li>Scan it, open the link, and type the admin password there once. Tick <b>Stay unlocked</b> if you like.</li>
@@ -169,8 +169,8 @@ textarea.long { min-height: 22rem; }
 </div>
 
 <script src="graph.js?v=5"></script>
-<script src="notes.js?v=1"></script>
-<script src="draft.js?v=3"></script>
+<script src="notes.js?v=2"></script>
+<script src="draft.js?v=4"></script>
 <script>
 (function () {
   var FILE = 'data/khyal.json', DRAFTS = 'data/drafts.json', DEFAULT_REPO = 'kabirsinghji/khyalee', DEFAULT_BRANCH = 'main';
@@ -233,7 +233,7 @@ textarea.long { min-height: 22rem; }
         if (same(x, y) || same(y, was)) { list.push(x); return; }
         if (same(x, was)) { list.push(y); return; }
         list.push(x);
-        if (k !== 'refs') { var twin = JSON.parse(JSON.stringify(y)), f = k === 'notes' ? 'line' : 'title'; twin.id += 'x' + Date.now().toString(36); twin[f] += ' (from another device)'; list.push(twin); }
+        if (k !== 'refs') { var twin = JSON.parse(JSON.stringify(y)), f = k === 'notes' ? 'line' : 'title'; twin.id += 'x' + Date.now().toString(36); twin[f] = (twin[f] || '') + ' (from another device)'; list.push(twin); }
       });
       theirs[k].forEach(function (y) { if (!m[y.id] && !(b[y.id] && same(y, b[y.id]))) list.push(y); });
       out[k] = list;
@@ -683,7 +683,7 @@ textarea.long { min-height: 22rem; }
      admin page, so the same password opens both. To change it:  printf %s 'the-password' | shasum -a 256
      This only keeps casual visitors out: the page is public. What protects the site is that saving needs the token. */
   var LOCK = 'e2768b52d33e87d7709986ff90a50a65ec7a186bd8dc0d1d5dc8a07afd3f3ac8';
-  function start() { document.querySelector('.wrap').classList.remove('locked'); fillSettings(); sync(); loadDrafts(); load(); if (invite()) tab('drafting'); }
+  function start() { document.querySelector('.wrap').classList.remove('locked'); fillSettings(); sync(); loadDrafts(); load(); if (invite() || innerWidth <= 800) tab('drafting');   /* on a phone, Drafting first */ }
   function digest(pw) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw)).then(function (buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }); }
   $('gate').addEventListener('submit', function (ev) {
     ev.preventDefault(); var pw = $('gate-pw').value.trim();

@@ -58,14 +58,15 @@ The admin page's Drafting tab is a private place to think and write: `notes.js`,
 shows on the site. It saves itself to `data/drafts.json` on the branch named `drafts`, so that saving does not rebuild
 the site. The repository is public, though, so anyone who opens that file can read it.
 
-- **Notes.** A slip-box after Luhmann's Zettelkasten. A thought typed on the left waits in the inbox. Sorting it gives
-  it a number behind the note it follows (1, 1a, 1b, 1a1, 2). A note can link to others, each link with its reason, name
-  the source it comes from, and be marked as a starting point. Map draws them all.
-- **Write.** Put notes, or a note and all that follow it, on the page of a piece. Outline shows one point a line; Draft
+- **Zibaldone.** One running book, laid out like mail. Compose writes an entry: what was found and where, what one thinks
+  of it, a picture (a chain of steps or a sketch), open questions, and other entries to see. Headings work as labels.
+  Entries can be picked to link them or put them on a page, and Flick through shows three from anywhere. An idea worth
+  developing can be given a number behind another, as in Luhmann's Zettelkasten (1, 1a, 1b, 1a1, 2).
+- **Write.** Put entries, or all those under a heading, on the page of a piece. Outline shows one point a line; Draft
   opens a paragraph under each, and a place for the sentence that connects two; Read shows the finished text. A point
-  keeps its own copy of the note's words, so the note stays as it was.
+  keeps its own copy of the entry's words, one's own thought first, then what was found with its source cited.
 - **Several devices.** Each keeps a copy, so writing works without a signal (`sw.js` opens the page), and changes from
-  several devices are put together; a note changed on two at once is kept twice. Settings, On your phone, makes a code
+  several devices are put together; an entry changed on two at once is kept twice. Settings, On your phone, makes a code
   that sets a phone up: the access token, locked with the admin password.
 - **Citing.** Cite, or typing `@`, offers the sources.
 - **Sources.** The library. A DOI or ISBN fills in the details itself (from Crossref and Open Library); BibTeX or
